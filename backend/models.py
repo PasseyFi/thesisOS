@@ -1,0 +1,732 @@
+"""Canonical Pydantic v2 schemas shared by desks, storage, and the API."""
+
+from __future__ import annotations
+
+import re
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class Observable(BaseModel):
+    id: str
+    kind: Literal["entry", "invalidation", "confirmation"]
+    description: str
+    rule_type: Literal["price_rule", "qualitative"]
+    # Optional deterministic Python rule evaluated by Watchtower via yfinance:
+    ticker: Optional[str] = None
+    operator: Optional[Literal["lt", "gt", "pct_below_high"]] = None
+    threshold: Optional[float] = None
+    days: int = 1
+    status: Literal["holding", "weakening", "broken", "triggered"] = "holding"
+    evidence: str = ""
+    last_checked: Optional[str] = None
+    data_source: str = ""
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def _coerce_kind(cls, value: object) -> object:
+        raw = str(value or "").strip().lower()
+        if raw in {"entry", "enter"}:
+            return "entry"
+        if raw in {"invalidation", "exit", "invalidate", "invalidation_exit", "kill", "stop"}:
+            return "invalidation"
+        if raw in {"confirmation", "confirm", "watch"}:
+            return "confirmation"
+        return value
+
+
+class Position(BaseModel):
+    ticker: str
+    direction: Literal["long", "short"] = "long"
+    size_pct: float = 0.0  # % of total portfolio (0-100)
+    role: str = ""
+    entry_price: Optional[float] = None
+    invalidation_price: Optional[float] = None
+    leg_type: Literal["primary", "hedge"] = "primary"
+    rationale: str = ""
+
+
+class KeyFact(BaseModel):
+    claim: str
+    source_title: str
+    url: str = ""
+
+
+class Catalyst(BaseModel):
+    date_or_window: str
+    event: str
+    expected_impact: str
+
+
+class ExpressionStrategy(BaseModel):
+    structure: Literal["directional", "long_short_pair", "basket"]
+    rationale: str
+    hedge_rationale: str = ""
+
+
+class SourceRef(BaseModel):
+    id: str
+    title: str
+    author: str
+    source_type: Literal["podcast", "letter", "post", "research"]
+    date: str
+    stance: Literal["supports", "refines", "challenges"]
+    summary: str
+
+
+class Thesis(BaseModel):
+    slug: str  # folder name under data/theses/<slug>/
+    title: str
+    market: str  # e.g. "AI / Utilities", "Commodities", "US Rates"
+    theme_tags: list[str]  # 2-4 tags used by Risk/PM for overlap detection
+    status: Literal["candidate", "watching", "active", "validated", "invalidated", "closed"]
+    stance: Literal["bull", "bear", "relative_value"]
+    timeframe: str  # e.g. "6-12 months"
+    core_thesis: str  # 2-3 crisp sentences
+    contrarian_view: str  # Variant perception + strongest bear case
+    red_team_summary: Optional[str] = None
+    risk_pm_notes: Optional[str] = None
+    positions: list[Position] = Field(default_factory=list)
+    observables: list[Observable] = Field(default_factory=list)
+    sources: list[SourceRef] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+    close_note: Optional[str] = None
+    ic_case_built: bool = False
+    key_facts: list[KeyFact] = Field(default_factory=list)
+    expression_strategy: Optional[ExpressionStrategy] = None
+    catalysts: list[Catalyst] = Field(default_factory=list)
+    pre_mortem: str = ""
+    conviction: Literal["low", "medium", "high"] = "medium"
+    visibility: Literal["private", "public"] = "public"
+    forked_from: Optional[str] = None
+    locked: bool = False
+
+
+class ChangelogEntry(BaseModel):
+    ts: str
+    actor: Literal["cio", "analyst", "red_team", "risk_pm", "watchtower", "research", "chat"]
+    action: str  # e.g. "merged_source", "red_team_run", "sized_position", "invalidation_broken"
+    summary: str
+
+
+class SuggestedObservable(BaseModel):
+    kind: Literal["entry", "invalidation"] = "invalidation"
+    description: str
+
+
+def coerce_suggested_observables(value: object) -> list[dict[str, str]]:
+    """Accept legacy string lists and structured entry/exit criteria."""
+    if value is None:
+        return []
+    raw_items: list[object]
+    if isinstance(value, str):
+        raw_items = [value]
+    elif isinstance(value, list):
+        raw_items = value
+    else:
+        return []
+
+    items: list[dict[str, str]] = []
+    for item in raw_items:
+        if isinstance(item, SuggestedObservable):
+            items.append(item.model_dump())
+            continue
+        if isinstance(item, str):
+            description = item.strip()
+            if description:
+                items.append({"kind": infer_observable_kind(description), "description": description})
+            continue
+        if isinstance(item, dict):
+            description = str(
+                item.get("description")
+                or item.get("observable")
+                or item.get("text")
+                or item.get("criterion")
+                or ""
+            ).strip()
+            if not description:
+                continue
+            kind_raw = str(item.get("kind") or item.get("type") or "").strip().lower()
+            if kind_raw in {"entry", "enter"}:
+                kind = "entry"
+            elif kind_raw in {"invalidation", "exit", "invalidate", "invalidation_exit"}:
+                kind = "invalidation"
+            else:
+                kind = infer_observable_kind(description)
+            items.append({"kind": kind, "description": description})
+    return items
+
+
+def infer_observable_kind(description: str) -> str:
+    lowered = description.strip().lower()
+    if lowered.startswith("entry") or lowered.startswith("enter ") or " entry:" in f" {lowered}":
+        return "entry"
+    if any(token in lowered for token in ("exit", "invalidat", "stop out", "close the thesis")):
+        return "invalidation"
+    return "invalidation"
+
+
+def normalize_theme_tags(value: object, *, limit: int = 6) -> list[str]:
+    """Normalize tag strings to unique lowercase hyphen slugs."""
+    raw: list[str] = []
+    if isinstance(value, str) and value.strip():
+        raw = [part.strip() for part in re.split(r"[,;/|]", value) if part.strip()]
+    elif isinstance(value, list):
+        raw = [str(item).strip() for item in value if str(item).strip()]
+
+    tags: list[str] = []
+    for item in raw:
+        tag = re.sub(r"[^a-z0-9]+", "-", item.lower()).strip("-")
+        if tag and tag not in tags:
+            tags.append(tag)
+        if len(tags) >= limit:
+            break
+    return tags
+
+
+class InboxClaim(BaseModel):
+    id: str
+    source_title: str
+    author: str
+    source_type: Literal["podcast", "letter", "post", "research"]
+    date: str
+    market: str
+    title: str
+    core_thesis: str
+    contrarian_view: str
+    tickers: list[str]
+    timeframe: str
+    suggested_observables: list[SuggestedObservable] = Field(default_factory=list)
+    theme_tags: list[str] = Field(default_factory=list)
+    # CIO chooses create vs merge; ingest no longer auto-matches running theses.
+    relationship: Literal["reinforces", "refines", "challenges", "new"] = "new"
+    target_thesis_slug: Optional[str] = None
+    merge_rationale: str = ""
+    proposed_diff_summary: str = ""
+    triage_status: Literal["pending", "approved", "discarded"] = "pending"
+
+    @field_validator("suggested_observables", mode="before")
+    @classmethod
+    def _coerce_observables(cls, value: object) -> object:
+        return coerce_suggested_observables(value)
+
+    @field_validator("theme_tags", mode="before")
+    @classmethod
+    def _coerce_tags(cls, value: object) -> object:
+        return normalize_theme_tags(value)
+
+
+class PortfolioAllocation(BaseModel):
+    thesis_slug: str
+    size_pct: float  # % of total portfolio (0-100)
+
+
+class Portfolio(BaseModel):
+    """Personal sizing book. Stored separately from thesis research workspaces."""
+
+    cash_pct: float
+    allocations: list[PortfolioAllocation] = Field(default_factory=list)
+    updated_at: str
+
+
+class PriceBar(BaseModel):
+    date: str
+    close: float
+
+
+class MarketHistory(BaseModel):
+    ticker: str
+    bars: list[PriceBar] = Field(default_factory=list)
+    last_close: Optional[float] = None
+    as_of: Optional[str] = None
+    source: Literal["yfinance", "offline_fallback"] = "yfinance"
+    error: Optional[str] = None
+
+
+class SourceMeta(BaseModel):
+    title: str
+    author: str = "Unknown"
+    source_type: Literal["podcast", "letter", "post", "research"] = "research"
+    date: str
+
+
+class IngestRequest(BaseModel):
+    text: str
+    meta: SourceMeta
+
+
+class ClaimsEnvelope(BaseModel):
+    claims: list[InboxClaim] = Field(default_factory=list)
+
+
+class QualitativeCheck(BaseModel):
+    status: Literal["holding", "weakening", "broken"]
+    evidence: str
+
+
+class ExecutionMeta(BaseModel):
+    model: str
+    latency_ms: int
+    mode: Literal["live", "demo"]
+
+
+class RedTeamReport(BaseModel):
+    thesis_slug: str
+    crowding_risks: str
+    positioning_risks: str
+    bear_case: str
+    priced_in: str
+    red_team_summary: str
+    contrarian_view: str
+    proposed_observables: list[Observable] = Field(default_factory=list)
+    execution: Optional[ExecutionMeta] = None
+
+
+class RiskPMReport(BaseModel):
+    thesis_slug: str
+    overlap_flags: list[str] = Field(default_factory=list)
+    cash_pct: float
+    recommended_size_pct_low: float
+    recommended_size_pct_high: float
+    trim_guidance: str
+    risk_pm_notes: str
+    execution: Optional[ExecutionMeta] = None
+
+
+class WatchtowerReport(BaseModel):
+    thesis_slug: str
+    observables: list[Observable] = Field(default_factory=list)
+    alert: bool = False
+    alert_summary: str = ""
+    execution: Optional[ExecutionMeta] = None
+
+
+class CioAlert(BaseModel):
+    thesis_slug: str
+    thesis_title: str
+    observable_id: str
+    description: str
+    evidence: str
+    status: Literal["holding", "weakening", "broken", "triggered"]
+
+
+class SizeRequest(BaseModel):
+    positions: list[Position]
+
+
+class ThesisPatch(BaseModel):
+    core_thesis: Optional[str] = None
+    theme_tags: Optional[list[str]] = None
+    observables: Optional[list[Observable]] = None
+    positions: Optional[list[Position]] = None
+    conviction: Optional[Literal["low", "medium", "high"]] = None
+    visibility: Optional[Literal["private", "public"]] = None
+
+    @field_validator("theme_tags", mode="before")
+    @classmethod
+    def _coerce_tags(cls, value: object) -> object:
+        if value is None:
+            return None
+        return normalize_theme_tags(value)
+
+
+class CloseRequest(BaseModel):
+    close_note: str
+    status: Literal["validated", "invalidated", "closed"] = "closed"
+
+
+class ResearchRequest(BaseModel):
+    query: str
+
+
+class ResearchMemo(BaseModel):
+    title: str
+    market: str
+    core_thesis: str
+    contrarian_view: str
+    tickers: list[str] = Field(default_factory=list)
+    timeframe: str
+    theme_tags: list[str] = Field(default_factory=list)
+    suggested_observables: list[str] = Field(default_factory=list)
+    execution: Optional[ExecutionMeta] = None
+
+
+class IngestResult(BaseModel):
+    claims: list[InboxClaim] = Field(default_factory=list)
+    execution: ExecutionMeta
+
+
+class MergeAppendRequest(BaseModel):
+    target_thesis_slug: str
+    tickers: list[str] = Field(default_factory=list)
+    observables: list[SuggestedObservable] = Field(default_factory=list)
+    append_source: bool = True
+
+    @field_validator("observables", mode="before")
+    @classmethod
+    def _coerce_observables(cls, value: object) -> object:
+        return coerce_suggested_observables(value)
+
+
+LLMProvider = Literal["openrouter", "openai", "anthropic", "gemini", "ollama"]
+SearchProvider = Literal["duckduckgo", "tavily", "brave"]
+
+
+class McpServerConfig(BaseModel):
+    name: str
+    url_or_command: str
+    enabled: bool = False
+
+
+class SearchResult(BaseModel):
+    title: str
+    url: str
+    snippet: str
+
+
+class TickerSnapshot(BaseModel):
+    ticker: str
+    price: Optional[float] = None
+    return_6m_pct: Optional[float] = None
+    high_52w: Optional[float] = None
+    low_52w: Optional[float] = None
+    market_cap: Optional[float] = None
+    forward_pe: Optional[float] = None
+    debt_to_equity: Optional[float] = None
+    next_earnings_date: Optional[str] = None
+
+
+class PairStats(BaseModel):
+    ticker: str
+    benchmark: str
+    correlation_6m: Optional[float] = None
+    beta_6m: Optional[float] = None
+    rel_return_6m_pct: Optional[float] = None
+
+
+class IcExpressionDraft(BaseModel):
+    core_thesis: str
+    key_facts: list[KeyFact] = Field(default_factory=list)
+    expression_strategy: ExpressionStrategy
+    positions: list[Position] = Field(default_factory=list)
+    catalysts: list[Catalyst] = Field(default_factory=list)
+    stance: Literal["bull", "bear", "relative_value"] = "bull"
+
+
+class IcRiskDraft(BaseModel):
+    pre_mortem: str
+    contrarian_view: str
+    observables: list[Observable] = Field(default_factory=list)
+
+
+class ChartPoint(BaseModel):
+    date: str
+    value: float
+
+
+class ChartSeries(BaseModel):
+    ticker: str
+    label: str
+    points: list[ChartPoint] = Field(default_factory=list)
+    last: Optional[float] = None
+
+
+class MacroContextChart(BaseModel):
+    kind: Literal["macro", "relative_strength"]
+    title: str
+    series: list[ChartSeries] = Field(default_factory=list)
+    threshold: Optional[float] = None
+    threshold_label: str = ""
+
+
+class RangeGauge(BaseModel):
+    ticker: str
+    low_52w: Optional[float] = None
+    high_52w: Optional[float] = None
+    price: Optional[float] = None
+
+
+class ThesisCharts(BaseModel):
+    legs: list[ChartSeries] = Field(default_factory=list)
+    context: Optional[MacroContextChart] = None
+    ranges: list[RangeGauge] = Field(default_factory=list)
+
+
+class AppSettings(BaseModel):
+    provider: LLMProvider = "openrouter"
+    api_key: str = ""
+    model: str = "openrouter/anthropic/claude-sonnet-4"
+    base_url: str = ""
+    search_provider: SearchProvider = "duckduckgo"
+    search_api_key: str = ""
+    mcp_servers: list[McpServerConfig] = Field(default_factory=list)
+
+
+class SettingsPublic(BaseModel):
+    provider: LLMProvider
+    api_key_masked: str
+    api_key_set: bool
+    model: str
+    base_url: str
+    mode: Literal["live", "demo"]
+    live_label: str
+    search_provider: SearchProvider = "duckduckgo"
+    search_api_key_masked: str = ""
+    search_api_key_set: bool = False
+    mcp_servers: list[McpServerConfig] = Field(default_factory=list)
+
+
+class SettingsUpdate(BaseModel):
+    provider: LLMProvider
+    api_key: Optional[str] = None
+    model: str
+    base_url: str = ""
+    search_provider: Optional[SearchProvider] = None
+    search_api_key: Optional[str] = None
+    mcp_servers: Optional[list[McpServerConfig]] = None
+
+
+class SettingsTestResult(BaseModel):
+    ok: bool
+    latency_ms: int
+    model: str
+    error: Optional[str] = None
+
+
+class PortfolioTickerRow(BaseModel):
+    ticker: str
+    thesis_slug: str
+    thesis_title: str
+    side: Literal["long", "short"]
+    size_pct: float
+    entry_price: Optional[float] = None
+    live_price: Optional[float] = None
+    pnl_pct: Optional[float] = None
+    invalidation_price: Optional[float] = None
+    distance_pct: Optional[float] = None
+    status: Literal["intact", "weakening", "broken"]
+    price_source: Literal["yfinance", "offline_fallback", "cache"] = "yfinance"
+    as_of: Optional[str] = None
+
+
+class TagExposure(BaseModel):
+    tag: str
+    allocation_pct: float
+    long_pct: float
+    short_pct: float
+    delta_pct: float
+
+
+class PortfolioLive(BaseModel):
+    cash_pct: float
+    allocated_pct: float
+    active_theses: int
+    overlap_warnings: list[str] = Field(default_factory=list)
+    tag_exposures: list[TagExposure] = Field(default_factory=list)
+    rows: list[PortfolioTickerRow] = Field(default_factory=list)
+    refreshed_at: str
+
+
+RoutineInterval = Literal["15m", "1h", "6h", "daily"]
+RoutineKind = Literal["price_watchtower", "full_watchtower"]
+
+
+class Routine(BaseModel):
+    id: str
+    name: str
+    kind: RoutineKind
+    enabled: bool
+    interval: RoutineInterval
+    last_run_at: Optional[str] = None
+    last_status: Optional[Literal["ok", "error"]] = None
+
+
+class RoutineUpdate(BaseModel):
+    enabled: Optional[bool] = None
+    interval: Optional[RoutineInterval] = None
+
+
+class ObservableChange(BaseModel):
+    thesis_slug: str
+    observable_id: str
+    description: str
+    previous_status: str
+    new_status: str
+
+
+class RoutineRun(BaseModel):
+    id: str
+    routine_id: str
+    routine_name: str
+    started_at: str
+    finished_at: str
+    status: Literal["ok", "error"]
+    theses_checked: list[str] = Field(default_factory=list)
+    changes: list[ObservableChange] = Field(default_factory=list)
+    error: Optional[str] = None
+    summary: str = ""
+
+
+class RoutinesFile(BaseModel):
+    routines: list[Routine] = Field(default_factory=list)
+    history: list[RoutineRun] = Field(default_factory=list)
+
+
+Conviction = Literal["low", "medium", "high"]
+SizingMode = Literal["inverse_vol", "scale_current"]
+
+
+class RiskPositionRow(BaseModel):
+    ticker: str
+    thesis_slug: str
+    thesis_title: str
+    conviction: Conviction
+    side: Literal["long", "short"]
+    current_size_pct: float
+    signed_weight: float
+    ann_vol_pct: float
+    risk_share_pct: float
+    recommended_size_pct: float
+    delta_pct: float
+    live_price: Optional[float] = None
+    pnl_pct: Optional[float] = None
+    status: Literal["intact", "weakening", "broken"] = "intact"
+
+
+class ThesisRiskRow(BaseModel):
+    thesis_slug: str
+    thesis_title: str
+    conviction: Conviction
+    capital_weight_pct: float
+    risk_share_pct: float
+    thesis_vol_pct: float
+
+
+class CorrelationMatrix(BaseModel):
+    tickers: list[str] = Field(default_factory=list)
+    values: list[list[float]] = Field(default_factory=list)
+
+
+class HighCorrPair(BaseModel):
+    ticker_a: str
+    ticker_b: str
+    correlation: float
+
+
+class StressTestResult(BaseModel):
+    name: str
+    shock: str
+    benchmark: str
+    beta: Optional[float] = None
+    estimated_pnl_pct: Optional[float] = None
+
+
+class ApplySizingRequest(BaseModel):
+    target_vol_pct: float = 12.0
+    mode: SizingMode = "inverse_vol"
+    max_gross_pct: float = 100.0
+    max_single_pos_pct: float = 25.0
+
+
+class PortfolioRiskReport(BaseModel):
+    portfolio_vol_pct: float
+    target_vol_pct: float
+    achievable_vol_pct: float
+    capped: bool
+    gross_exposure_pct: float
+    net_exposure_pct: float
+    cash_pct: float
+    projected_vol_pct: float
+    new_cash_pct: float
+    mode: SizingMode
+    max_gross_pct: float
+    max_single_pos_pct: float
+    positions: list[RiskPositionRow] = Field(default_factory=list)
+    theses: list[ThesisRiskRow] = Field(default_factory=list)
+    correlation_matrix: CorrelationMatrix = Field(default_factory=CorrelationMatrix)
+    high_corr_pairs: list[HighCorrPair] = Field(default_factory=list)
+    stress_tests: list[StressTestResult] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class PublicThesisDossier(BaseModel):
+    thesis: Thesis
+    charts: ThesisCharts
+    changelog: list[ChangelogEntry] = Field(default_factory=list)
+    thesis_vol_pct: Optional[float] = None
+    last_checked: Optional[str] = None
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatRequest(BaseModel):
+    message: str
+    history: list[ChatMessage] = Field(default_factory=list)
+
+
+class ChatToolCall(BaseModel):
+    tool: str
+    query_or_args: str
+    summary: str
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    tool_calls: list[ChatToolCall] = Field(default_factory=list)
+    mode: Literal["live", "demo"]
+    model: str
+
+
+class ChatInsightRequest(BaseModel):
+    summary: str
+
+
+class Profile(BaseModel):
+    user_id: str
+    handle: str
+    display_name: str = ""
+    portfolio_public: bool = False
+    free_runs_used: int = 0
+    free_runs_limit: int = 10
+    settings: dict[str, object] = Field(default_factory=dict)
+    created_at: str = ""
+
+
+class ProfileUpdate(BaseModel):
+    handle: Optional[str] = None
+    display_name: Optional[str] = None
+    portfolio_public: Optional[bool] = None
+
+
+class MeResponse(BaseModel):
+    hosted_mode: bool
+    user: Optional[Profile] = None
+    free_runs_used: int = 0
+    free_runs_limit: int = 10
+
+
+class PublicPortfolioPage(BaseModel):
+    handle: str
+    display_name: str
+    portfolio: Portfolio
+    theses: list[Thesis] = Field(default_factory=list)
+    risk: Optional[PortfolioRiskReport] = None
+    changelog: list[ChangelogEntry] = Field(default_factory=list)
+
+
+class PublicThesisCard(BaseModel):
+    slug: str
+    title: str
+    market: str
+    stance: Literal["bull", "bear", "relative_value"]
+    status: Literal["candidate", "watching", "active", "validated", "invalidated", "closed"]
+    theme_tags: list[str] = Field(default_factory=list)
+    core_thesis: str
+    updated_at: str
+    handle: str
+    display_name: str

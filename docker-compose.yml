@@ -1,0 +1,62 @@
+services:
+  pocketbase:
+    image: ghcr.io/muchobien/pocketbase:latest
+    restart: unless-stopped
+    expose:
+      - "8090"
+    environment:
+      PB_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:-admin@thesisos.local}
+      PB_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:-change-me-pocketbase}
+    volumes:
+      - ./pb_data:/pb_data
+
+  pocketbase_dev:
+    profiles:
+      - dev
+    image: ghcr.io/muchobien/pocketbase:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      PB_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:-admin@thesisos.local}
+      PB_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:-change-me-pocketbase}
+    volumes:
+      - ./pb_data_dev:/pb_data
+
+  app:
+    build:
+      context: .
+      args:
+        VITE_PB_URL: ${VITE_PB_URL:-http://localhost:8090}
+    restart: unless-stopped
+    expose:
+      - "8000"
+    depends_on:
+      - pocketbase
+    env_file:
+      - .env
+    environment:
+      STORAGE_BACKEND: pocketbase
+      HOSTED_MODE: "true"
+      POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:-admin@thesisos.local}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:-change-me-pocketbase}
+      THESISOS_DISABLE_SCHEDULER: "true"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8090:8090"
+    depends_on:
+      - app
+      - pocketbase
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+      PB_DOMAIN: ${PB_DOMAIN:-:8090}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy_data:/data
+      - ./caddy_config:/config

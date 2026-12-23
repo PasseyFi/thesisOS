@@ -1,0 +1,81 @@
+import type { CioAlert, TagExposure } from "../types";
+
+interface AllocationStripProps {
+  cashPct: number;
+  exposures: TagExposure[];
+  alerts: CioAlert[];
+}
+
+function deltaClass(delta: number): string {
+  if (delta > 0) return "text-forest";
+  if (delta < 0) return "text-crimson";
+  return "text-muted";
+}
+
+function formatDelta(delta: number): string {
+  const sign = delta > 0 ? "+" : "";
+  return `${sign}${delta.toFixed(1)}%`;
+}
+
+export function AllocationStrip({ cashPct, exposures, alerts }: AllocationStripProps) {
+  const firstAlert = alerts[0];
+  const scale = Math.max(100, ...exposures.map((row) => row.allocation_pct), 0);
+
+  return (
+    <section className="border-b border-line bg-surface px-6 py-4">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs uppercase tracking-[0.16em] text-muted">Active book</p>
+          <h2 className="text-2xl">Allocation by tag</h2>
+        </div>
+        <div className="flex items-center gap-3">
+          <p className="mono text-sm">
+            Cash <span className="text-slate">{cashPct.toFixed(1)}%</span>
+          </p>
+          {firstAlert ? (
+            <p className="border border-crimson px-2 py-1 text-xs text-crimson">
+              Invalidation broken · {firstAlert.thesis_title}
+            </p>
+          ) : (
+            <p className="border border-line px-2 py-1 text-xs text-muted">No broken invalidations</p>
+          )}
+        </div>
+      </div>
+      {exposures.length === 0 ? (
+        <p className="text-sm text-muted">No sized tag exposure in the open book.</p>
+      ) : (
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs uppercase tracking-wide text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-medium">Tag</th>
+              <th className="py-1 pr-3 font-medium">Allocation</th>
+              <th className="py-1 pr-3 font-medium">Delta</th>
+              <th className="py-1 font-medium"> </th>
+            </tr>
+          </thead>
+          <tbody>
+            {exposures.map((row) => (
+              <tr key={row.tag} className="border-t border-line">
+                <td className="py-2 pr-3">{row.tag}</td>
+                <td className="mono py-2 pr-3">{row.allocation_pct.toFixed(1)}%</td>
+                <td className={`mono py-2 pr-3 ${deltaClass(row.delta_pct)}`}>{formatDelta(row.delta_pct)}</td>
+                <td className="py-2">
+                  <div className="h-2 w-full max-w-xs border border-line bg-paper">
+                    <div
+                      className="h-full bg-slate"
+                      style={{ width: `${Math.min(100, (row.allocation_pct / scale) * 100)}%` }}
+                      title={`${row.tag} ${row.allocation_pct.toFixed(1)}% · long ${row.long_pct.toFixed(1)}% · short ${row.short_pct.toFixed(1)}%`}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="mt-2 text-xs text-muted">
+        Tag totals can exceed 100% when a thesis carries more than one tag. Delta is long minus short.
+      </p>
+    </section>
+  );
+}

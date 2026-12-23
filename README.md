@@ -54,9 +54,78 @@ Demo Mode works with no API key. The repo ships three seeded theses (`ai-power-b
 
 The GitHub quickstart stays on `STORAGE_BACKEND=file` and `HOSTED_MODE=false`. No PocketBase credentials are required.
 
+To test hosted auth and sharing locally, start only the dev PocketBase container:
+
+```bash
+docker compose --profile dev up -d pocketbase_dev
+```
+
+It listens on `127.0.0.1:8090` and is excluded from production `docker compose up`.
+
 ## Hosted deploy
 
 To run ThesisOS as a multi-user web app with one command (`docker compose up --build` → Caddy + FastAPI + PocketBase), follow [DEPLOY.md](DEPLOY.md). Hosted visitors can browse the public Showcase Fund, sign in with email/password or Google/GitHub, fork theses, and use 10 free AI runs before adding their own OpenRouter key.
+
+### VPS deploy (Ubuntu / Debian)
+
+Caddy is the public entry point. FastAPI stays on the internal Docker network. Locally, leave `DOMAIN` and `PB_DOMAIN` unset: the app is at `http://localhost` and PocketBase Admin is at `http://localhost:8090/_/`.
+
+#### Point your domain DNS
+
+In your domain registrar (Cloudflare, Namecheap, and others), create two **A** records:
+
+- `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
+- `pb.yourdomain.com` → `<YOUR_VPS_IP>`
+- If you use Cloudflare, set Proxy to **DNS Only / grey cloud** while Caddy issues the SSL certs, or use Cloudflare Full Strict.
+
+
+#### Clone the repo and set production `.env`
+
+```bash
+git clone https://github.com/PasseyFi/thesisOS.git /opt/thesisOS
+cd /opt/thesisOS
+cp .env.example .env
+nano .env
+```
+
+In `.env`, set:
+
+- `DOMAIN=yourdomain.com` (triggers Caddy automatic Let's Encrypt HTTPS)
+- `PB_DOMAIN=pb.yourdomain.com`
+- `VITE_PB_URL=https://pb.yourdomain.com`
+- `HOSTED_MODE=true`
+- `STORAGE_BACKEND=pocketbase`
+- `POCKETBASE_ADMIN_EMAIL=...` and a strong `POCKETBASE_ADMIN_PASSWORD=...`
+- `PLATFORM_OPENROUTER_API_KEY=...` (for free starter runs)
+- `CORS_ORIGINS=https://yourdomain.com`
+
+Compose already forces `STORAGE_BACKEND=pocketbase` and `HOSTED_MODE=true` for the `app` service. Setting them in `.env` keeps the production file explicit.
+
+#### Boot it
+
+```bash
+docker compose up -d --build
+docker compose logs -f caddy app pocketbase
+```
+
+Wait about 15 seconds for Caddy to grab the Let's Encrypt cert, then open:
+
+- App: `https://yourdomain.com`
+- PocketBase Admin: `https://pb.yourdomain.com/_/` (enable Google/GitHub OAuth here if you want, setting the OAuth callback URL to `https://pb.yourdomain.com/api/oauth2-redirect`)
+
+#### Updating later
+
+```bash
+cd /opt/thesisOS
+git pull
+docker compose up -d --build app
+```
+
+This rebuilds `app` only. `pocketbase` and `./pb_data` stay in place. Rebuild `app` after changing `VITE_PB_URL`.
+
+#### 6. Backup safety net
+
+Inside PocketBase Admin (`https://pb.yourdomain.com/_/` → **Settings → Backups**), turn on **Auto backups** (for example daily cron `0 3 * * *`, keep last 7). PocketBase zips the SQLite DB and uploaded files into `./pb_data/backups/`, and can push those zips to S3/R2.
 
 ## How the 4 Desks Work
 

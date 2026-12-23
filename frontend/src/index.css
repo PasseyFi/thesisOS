@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", Inter, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-paper: #f6f4ef;
+  --color-surface: #ffffff;
+  --color-hover: #eeebe4;
+  --color-ink: #12141a;
+  --color-muted: #5c6570;
+  --color-line: #e4e0d8;
+  --color-forest: #0f7a4a;
+  --color-amber: #b45309;
+  --color-crimson: #be3a34;
+  --color-slate: #2563eb;
+}
+
+html.dark {
+  --color-paper: #0b0c0f;
+  --color-surface: #12141a;
+  --color-hover: #181b22;
+  --color-ink: #f4f5f7;
+  --color-muted: #9aa3b2;
+  --color-line: #232732;
+  --color-forest: #34d399;
+  --color-amber: #fbbf24;
+  --color-crimson: #f87171;
+  --color-slate: #60a5fa;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+.serif {
+  font-family: var(--font-serif);
+  font-weight: 400;
+}
+
+h3 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+table {
+  font-size: 13px;
+}
+
+th,
+td {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}

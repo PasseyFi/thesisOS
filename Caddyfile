@@ -1,0 +1,7 @@
+{$DOMAIN::80} {
+	reverse_proxy app:8000
+}
+
+{$PB_DOMAIN::8090} {
+	reverse_proxy pocketbase:8090
+}

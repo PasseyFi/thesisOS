@@ -1,0 +1,31 @@
+# ThesisOS — Cursor Agent Rules
+
+You are building **ThesisOS**, an open-source, local-first **AI Hedge Fund Operating System** (Python FastAPI + structured file workspaces + React/TypeScript/Vite). Always read `PRODUCT.md` before making architectural decisions.
+
+## 1. Non-Negotiable Architecture Rules
+- **No database & strict `storage.py` boundary.** All state lives in structured file workspaces under `data/` (`data/theses/<slug>/thesis.json`, `changelog.jsonl`, `sources/`, `artifacts/`, `data/inbox/`, `data/portfolio.json`). Never introduce MongoDB, Postgres, or SQLite. **All file reads/writes MUST go strictly through `backend/storage.py`** — desks and API routes must never call `open()` or touch disk directly, and personal portfolio sizing (`portfolio.json`) must stay cleanly separable from thesis research so the storage adapter can later swap to Postgres + S3/R2 for multi-user hosting without rewriting desks or routes.
+- **Single source of truth for schemas.** `backend/models.py` (Pydantic v2) defines all data models. `frontend/src/types.ts` must mirror it 1:1. Never invent ad-hoc dict shapes.
+- **4 Desks = 4 narrow modules.** Keep agent logic strictly separated in `backend/desks/` (`analyst.py`, `red_team.py`, `risk_pm.py`, `watchtower.py`). Desks propose updates or return structured reports; they NEVER silently mutate portfolio sizing or overwrite a thesis without CIO approval.
+- **Append-only audit trail.** Every thesis or portfolio mutation (merge approved, red team run, sizing changed, observable broken, thesis closed) MUST append a `ChangelogEntry` to `data/theses/<slug>/changelog.jsonl`.
+- **Deterministic price rules.** In `desks/watchtower.py`, any observable with `rule_type == "price_rule"` MUST be evaluated in pure Python using `backend/market_data.py` (`yfinance`). Never send raw OHLCV candle arrays to an LLM.
+- **Zero-key Demo Mode.** `backend/llm.py` uses `litellm` for provider-agnostic structured JSON calls, and MUST fall back cleanly to realistic deterministic mock responses when no LLM API key is set in `.env`.
+
+## 2. Backend & Cross-Platform Standards (Windows + Mac/Linux)
+- Python 3.11+ with strict type hints and Pydantic v2 (`model_dump()`, `model_validate()`).
+- Always use `pathlib.Path` for file operations — never hardcode `/` or `\` path strings.
+- Write JSON files atomically (write to `.tmp` then `os.replace`) so interrupted runs never corrupt `thesis.json`.
+- Handle `yfinance` network errors or empty dataframes gracefully with clean fallback responses so the UI never crashes offline.
+- Keep dependencies minimal (`fastapi`, `uvicorn`, `pydantic`, `litellm`, `yfinance`, `python-dotenv`, `pytest`, `httpx`).
+
+## 3. Frontend & Anti-Slop UI Rules
+- **3 views only:** `CIO Desk` (active book + thesis dossier), `Inbox` (ingest + 4-way merge diffs), and `Closed Ledger`. Do NOT add extra tabs, settings labyrinths, or a generic ChatGPT sidebar.
+- **Editorial institutional aesthetic:** Warm paper light theme (`#FAF9F6` bg, `#FFFFFF` surface, `#161614` ink, `#E5E1D8` borders) with optional dark mode toggle. Serif headings (`Instrument Serif` / Georgia), sans body (`Plus Jakarta Sans`), mono (`JetBrains Mono`) strictly for tickers, percentages, and dates.
+- **Semantic restraint:** Forest green (`#1D6A46`) intact/long, amber (`#A85F00`) weakening/watch, crimson (`#B3261E`) broken/short, deep slate (`#1C3D5A`) single accent.
+- **Banned UI patterns:** No neon/violet gradients, no glassmorphism, no centered hero banners, no 3-column SaaS feature grids, no vanity KPI stat cards, no emojis in UI chrome.
+- **Charts:** Only render `ThesisChart.tsx` (Recharts) showing the primary ticker's price history with horizontal **Entry** and **Invalidation** reference lines. Every visual must serve a decision.
+
+## 4. Workflow & Verification Discipline
+- Work in small, verifiable phases matching Section 7 of `PRODUCT.md`.
+- After backend edits, run `pytest` and verify FastAPI starts cleanly.
+- After frontend edits, run `tsc --noEmit` (or `npm run build` / `pnpm build`) to confirm zero TypeScript or build errors.
+- Do not leave TODO stubs, placeholder `console.log` handlers, or dead buttons in the UI.
