@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 
+from backend.desks.analyst import create_personal_thesis
 from backend.desks.red_team import stress_test_thesis
 from backend.desks.research import build_ic_case, render_dossier_html
 from backend.market_data import build_thesis_charts
@@ -27,6 +28,7 @@ from backend.models import (
     SizeRequest,
     Thesis,
     ThesisCharts,
+    ThesisDraftRequest,
     ThesisPatch,
     WatchtowerReport,
     normalize_theme_tags,
@@ -46,6 +48,7 @@ from backend.storage import (
     save_artifact_text,
     save_portfolio,
     save_thesis,
+    slug_taken,
     thesis_exists,
 )
 
@@ -85,9 +88,34 @@ def get_theses() -> list[Thesis]:
     return list_theses()
 
 
+@router.post("/draft", response_model=Thesis)
+def create_draft_thesis(payload: ThesisDraftRequest) -> Thesis:
+    try:
+        return create_personal_thesis(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _readable_thesis(slug: str) -> tuple[Thesis, list[ChangelogEntry], bool]:
+    """Return a thesis the caller may read, its changelog, and whether they own it."""
+    try:
+        thesis = load_thesis(slug)
+        return thesis, load_changelog(slug), True
+    except StorageError:
+        found = find_public_thesis(slug)
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"Unknown thesis {slug}")
+        owner_id, thesis = found
+        if thesis.visibility != "public":
+            raise HTTPException(status_code=404, detail="This dossier is private")
+        return thesis, load_changelog_for(owner_id, slug), False
+
+
 @router.get("/{slug}/export-html", response_class=HTMLResponse)
 def export_thesis_html(slug: str) -> HTMLResponse:
-    thesis = _load(slug)
+    thesis, changelog, owned = _readable_thesis(slug)
+    if not owned and thesis.visibility != "public":
+        raise HTTPException(status_code=404, detail="This dossier is private")
     try:
         charts = build_thesis_charts(thesis)
     except Exception:  # noqa: BLE001 — dossier still exports if quotes fail
@@ -95,10 +123,11 @@ def export_thesis_html(slug: str) -> HTMLResponse:
     document = render_dossier_html(
         thesis,
         charts,
-        changelog=load_changelog(slug),
+        changelog=changelog,
         thesis_vol_pct=compute_thesis_vol(thesis),
     )
-    save_artifact_text(slug, "dossier.html", document)
+    if owned:
+        save_artifact_text(slug, "dossier.html", document)
     return HTMLResponse(content=document)
 
 
@@ -160,7 +189,9 @@ def create_thesis(thesis: Thesis) -> Thesis:
     if thesis_exists(thesis.slug):
         raise HTTPException(status_code=409, detail=f"Thesis {thesis.slug} already exists")
     now = _now()
-    created = thesis.model_copy(update={"created_at": thesis.created_at or now, "updated_at": now})
+    created = thesis.model_copy(
+        update={"created_at": thesis.created_at or now, "updated_at": now, "visibility": "private"}
+    )
     save_thesis(created)
     append_changelog(
         created.slug,
@@ -238,6 +269,14 @@ def patch_thesis(slug: str, payload: ThesisPatch) -> Thesis:
     if payload.visibility is not None:
         updates["visibility"] = payload.visibility
         notes.append("visibility")
+
+    if payload.status is not None:
+        if thesis.status not in {"candidate", "watching", "active"}:
+            raise HTTPException(status_code=400, detail="Closed theses cannot change book status")
+        if payload.status not in {"watching", "active"}:
+            raise HTTPException(status_code=400, detail="Book status must be watching or active")
+        updates["status"] = payload.status
+        notes.append("status")
 
     if len(notes) == 0:
         raise HTTPException(status_code=400, detail="No thesis fields to update")
@@ -411,7 +450,7 @@ def fork_thesis(slug: str) -> Thesis:
     new_slug = ""
     for _attempt in range(8):
         candidate = f"{slug}-fork-{secrets.token_hex(3)}"
-        if not thesis_exists(candidate):
+        if not slug_taken(candidate):
             new_slug = candidate
             break
     if not new_slug:
@@ -423,7 +462,7 @@ def fork_thesis(slug: str) -> Thesis:
             "status": "watching",
             "locked": False,
             "forked_from": slug,
-            "visibility": "public",
+            "visibility": "private",
             "positions": positions,
             "created_at": now,
             "updated_at": now,

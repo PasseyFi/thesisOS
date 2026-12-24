@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { signInWithPassword, signInWithProvider, signUpWithPassword } from "../auth";
+import { btnGhost, btnOutline, btnPrimary, field } from "../ui";
 
 interface SignInModalProps {
   open: boolean;
@@ -61,9 +62,9 @@ export function SignInModal({ open, onClose, onSignedIn }: SignInModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
-      <div className="w-full max-w-md border border-line bg-surface p-5">
+      <div className="w-full max-w-md rounded-xl bg-surface p-5 shadow-card ring-1 ring-ink/10">
         <p className="text-[11px] uppercase tracking-[0.16em] text-muted">ThesisOS</p>
-        <h2 className="serif mt-1 text-3xl">Sign in to run the book</h2>
+        <h2 className="mt-1 text-2xl font-semibold tracking-tight">Sign in to run the book</h2>
         <p className="mt-2 text-sm text-muted">
           Fork theses, ingest research, and get 10 free AI runs. Email and password work immediately for local hosted testing.
         </p>
@@ -71,7 +72,7 @@ export function SignInModal({ open, onClose, onSignedIn }: SignInModalProps) {
           <label className="block text-sm">
             Email
             <input
-              className="mt-1 w-full border border-line bg-paper px-2 py-1.5"
+              className={`mt-1 ${field}`}
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -80,7 +81,7 @@ export function SignInModal({ open, onClose, onSignedIn }: SignInModalProps) {
           <label className="block text-sm">
             Password
             <input
-              className="mt-1 w-full border border-line bg-paper px-2 py-1.5"
+              className={`mt-1 ${field}`}
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -89,7 +90,7 @@ export function SignInModal({ open, onClose, onSignedIn }: SignInModalProps) {
           {error ? <p className="whitespace-pre-line text-sm text-crimson">{error}</p> : null}
           <button
             type="button"
-            className="w-full border border-slate bg-slate px-3 py-2 text-sm text-paper disabled:opacity-50"
+            className={`w-full ${btnPrimary}`}
             disabled={busy}
             onClick={() => {
               void submit();
@@ -99,14 +100,14 @@ export function SignInModal({ open, onClose, onSignedIn }: SignInModalProps) {
           </button>
           <button
             type="button"
-            className="w-full border border-line px-3 py-2 text-sm hover:bg-hover"
+            className={`w-full ${btnOutline}`}
             onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
           >
             {mode === "signup" ? "Have an account? Sign in" : "Need an account? Create one"}
           </button>
           <button
             type="button"
-            className="w-full border border-line px-3 py-2 text-sm hover:bg-hover disabled:opacity-50"
+            className={`w-full ${btnOutline}`}
             disabled={busy}
             onClick={() => {
               void oauth("google");
@@ -116,7 +117,7 @@ export function SignInModal({ open, onClose, onSignedIn }: SignInModalProps) {
           </button>
           <button
             type="button"
-            className="w-full border border-line px-3 py-2 text-sm hover:bg-hover disabled:opacity-50"
+            className={`w-full ${btnOutline}`}
             disabled={busy}
             onClick={() => {
               void oauth("github");
@@ -124,7 +125,7 @@ export function SignInModal({ open, onClose, onSignedIn }: SignInModalProps) {
           >
             Continue with GitHub
           </button>
-          <button type="button" className="w-full px-3 py-2 text-sm text-muted" onClick={onClose}>
+          <button type="button" className={`w-full ${btnGhost} text-muted`} onClick={onClose}>
             Keep browsing the showcase
           </button>
         </div>

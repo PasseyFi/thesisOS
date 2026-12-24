@@ -20,6 +20,17 @@ export function getStoredToken(): string | null {
   }
 }
 
+export function getStoredRecord(): PocketBaseAuthRecord | null {
+  try {
+    const raw = localStorage.getItem(RECORD_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PocketBaseAuthRecord;
+    return parsed?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function storeSession(token: string, record: PocketBaseAuthRecord | null): void {
   try {
     localStorage.setItem(TOKEN_KEY, token);
@@ -174,6 +185,42 @@ export async function signInWithProvider(providerName: "google" | "github"): Pro
     },
   );
   storeSession(payload.token, payload.record);
+}
+
+async function patchCurrentUser(payload: Record<string, string>): Promise<PocketBaseAuthRecord> {
+  const token = getStoredToken();
+  const record = getStoredRecord();
+  if (!token || !record?.id) {
+    throw new Error("Sign in required");
+  }
+  const updated = await pbJson<PocketBaseAuthRecord>(`/api/collections/users/records/${record.id}`, {
+    method: "PATCH",
+    headers: { Authorization: token },
+    body: JSON.stringify(payload),
+  });
+  storeSession(token, { ...record, ...updated });
+  return updated;
+}
+
+export async function updateAccountEmail(email: string, currentPassword: string): Promise<void> {
+  await patchCurrentUser({
+    email: email.trim(),
+    oldPassword: currentPassword,
+  });
+  await signInWithPassword(email.trim(), currentPassword);
+}
+
+export async function updateAccountPassword(
+  currentPassword: string,
+  nextPassword: string,
+  email: string,
+): Promise<void> {
+  await patchCurrentUser({
+    oldPassword: currentPassword,
+    password: nextPassword,
+    passwordConfirm: nextPassword,
+  });
+  await signInWithPassword(email, nextPassword);
 }
 
 export async function signOut(): Promise<void> {

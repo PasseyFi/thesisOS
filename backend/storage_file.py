@@ -11,19 +11,25 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from backend.config import data_dir
 from backend.models import (
     AppSettings,
     ChangelogEntry,
+    ChatMessage,
     InboxClaim,
     Portfolio,
     Routine,
     RoutineRun,
     RoutinesFile,
     Thesis,
+    Workspace,
 )
+
+DEFAULT_WORKSPACE_SLUG = "default"
+DEFAULT_WORKSPACE_TITLE = "default"
 
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -55,6 +61,23 @@ def settings_path() -> Path:
 
 def routines_path() -> Path:
     return _root() / "routines.json"
+
+
+def workspaces_dir() -> Path:
+    return _root() / "workspaces"
+
+
+def workspace_dir(slug: str) -> Path:
+    _validate_slug(slug)
+    return workspaces_dir() / slug
+
+
+def workspace_json_path(slug: str) -> Path:
+    return workspace_dir(slug) / "workspace.json"
+
+
+def workspace_messages_path(slug: str) -> Path:
+    return workspace_dir(slug) / "messages.jsonl"
 
 
 def thesis_dir(slug: str) -> Path:
@@ -101,10 +124,37 @@ def _read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def slugify_workspace_title(title: str) -> str:
+    raw = re.sub(r"[^a-z0-9]+", "-", title.strip().lower()).strip("-")
+    return raw or "workspace"
+
+
+def unique_workspace_slug(title: str, exists: Callable[[str], bool]) -> str:
+    base = slugify_workspace_title(title)
+    slug = base
+    suffix = 2
+    while exists(slug):
+        slug = f"{base}-{suffix}"
+        suffix += 1
+    return slug
+
+
+def default_workspace(now: str) -> Workspace:
+    return Workspace(
+        slug=DEFAULT_WORKSPACE_SLUG,
+        title=DEFAULT_WORKSPACE_TITLE,
+        created_at=now,
+        updated_at=now,
+        is_default=True,
+    )
+
+
 def ensure_layout() -> None:
     """Create the top-level workspace directories if they do not exist."""
     theses_dir().mkdir(parents=True, exist_ok=True)
     inbox_dir().mkdir(parents=True, exist_ok=True)
+    workspaces_dir().mkdir(parents=True, exist_ok=True)
+    ensure_default_workspace()
 
 
 def ensure_thesis_workspace(slug: str) -> Path:
@@ -342,6 +392,96 @@ def save_routine(routine: Routine) -> Routine:
 def list_routine_history(limit: int = 100) -> list[RoutineRun]:
     history = load_routines_file().history
     return list(reversed(history[-limit:]))
+
+
+def _now() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def ensure_workspace_dir(slug: str) -> Path:
+    workspace = workspace_dir(slug)
+    workspace.mkdir(parents=True, exist_ok=True)
+    return workspace
+
+
+def ensure_default_workspace() -> Workspace:
+    workspaces_dir().mkdir(parents=True, exist_ok=True)
+    path = workspace_json_path(DEFAULT_WORKSPACE_SLUG)
+    if path.is_file():
+        return load_workspace(DEFAULT_WORKSPACE_SLUG)
+    workspace = default_workspace(_now())
+    save_workspace(workspace)
+    return workspace
+
+
+def list_workspace_slugs() -> list[str]:
+    ensure_layout()
+    slugs: list[str] = []
+    for child in workspaces_dir().iterdir():
+        if child.is_dir() and (child / "workspace.json").is_file():
+            slugs.append(child.name)
+    return slugs
+
+
+def workspace_exists(slug: str) -> bool:
+    try:
+        return workspace_json_path(slug).is_file()
+    except StorageError:
+        return False
+
+
+def load_workspace(slug: str) -> Workspace:
+    return Workspace.model_validate(json.loads(_read_text(workspace_json_path(slug))))
+
+
+def list_workspaces() -> list[Workspace]:
+    workspaces = [load_workspace(slug) for slug in list_workspace_slugs()]
+    workspaces.sort(key=lambda item: (not item.is_default, item.created_at, item.slug))
+    return workspaces
+
+
+def save_workspace(workspace: Workspace) -> None:
+    ensure_workspace_dir(workspace.slug)
+    payload = json.dumps(workspace.model_dump(), indent=2, ensure_ascii=False) + "\n"
+    _atomic_write_text(workspace_json_path(workspace.slug), payload)
+
+
+def create_workspace(title: str) -> Workspace:
+    cleaned = title.strip()
+    if not cleaned:
+        raise StorageError("Workspace title cannot be empty")
+    ensure_layout()
+    slug = unique_workspace_slug(cleaned, workspace_exists)
+    now = _now()
+    workspace = Workspace(slug=slug, title=cleaned[:80], created_at=now, updated_at=now, is_default=False)
+    save_workspace(workspace)
+    return workspace
+
+
+def load_workspace_messages(slug: str) -> list[ChatMessage]:
+    if not workspace_exists(slug):
+        raise StorageError(f"Missing workspace {slug}")
+    path = workspace_messages_path(slug)
+    if not path.is_file():
+        return []
+    messages: list[ChatMessage] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        messages.append(ChatMessage.model_validate(json.loads(stripped)))
+    return messages
+
+
+def save_workspace_messages(slug: str, messages: list[ChatMessage]) -> None:
+    if not workspace_exists(slug):
+        raise StorageError(f"Missing workspace {slug}")
+    ensure_workspace_dir(slug)
+    lines = [json.dumps(item.model_dump(), ensure_ascii=False) for item in messages]
+    payload = ("\n".join(lines) + "\n") if lines else ""
+    _atomic_write_text(workspace_messages_path(slug), payload)
 
 
 def append_routine_run(run: RoutineRun, history_limit: int = 200) -> RoutineRun:

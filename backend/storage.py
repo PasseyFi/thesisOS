@@ -16,6 +16,7 @@ from backend.config import LOCAL_USER_ID, hosted_mode, storage_backend
 from backend.models import (
     AppSettings,
     ChangelogEntry,
+    ChatMessage,
     InboxClaim,
     Portfolio,
     Profile,
@@ -23,6 +24,7 @@ from backend.models import (
     RoutineRun,
     RoutinesFile,
     Thesis,
+    Workspace,
 )
 from backend import storage_file
 from backend.storage_file import StorageError, default_routines
@@ -119,6 +121,10 @@ inbox_dir = storage_file.inbox_dir
 portfolio_path = storage_file.portfolio_path
 settings_path = storage_file.settings_path
 routines_path = storage_file.routines_path
+workspaces_dir = storage_file.workspaces_dir
+workspace_dir = storage_file.workspace_dir
+workspace_json_path = storage_file.workspace_json_path
+workspace_messages_path = storage_file.workspace_messages_path
 thesis_dir = storage_file.thesis_dir
 thesis_json_path = storage_file.thesis_json_path
 changelog_path = storage_file.changelog_path
@@ -151,6 +157,13 @@ def thesis_exists(slug: str) -> bool:
     if using_file_backend():
         return storage_file.thesis_exists(slug)
     return _hosted_backend().thesis_exists(_uid(), slug)
+
+
+def slug_taken(slug: str) -> bool:
+    """True when any workspace already uses this thesis slug."""
+    if using_file_backend():
+        return storage_file.thesis_exists(slug)
+    return _hosted_backend().slug_taken(slug)
 
 
 def thesis_workspace_ready(slug: str) -> bool:
@@ -411,3 +424,43 @@ def list_theses_for(user_id: str) -> list[Thesis]:
     if using_file_backend():
         return storage_file.list_theses()
     return _hosted_backend().list_theses(user_id)
+
+
+def ensure_default_workspace() -> Workspace:
+    if using_file_backend():
+        storage_file.ensure_layout()
+        return storage_file.ensure_default_workspace()
+    return _hosted_backend().ensure_default_workspace(_uid())
+
+
+def list_workspaces() -> list[Workspace]:
+    if using_file_backend():
+        return storage_file.list_workspaces()
+    return _hosted_backend().list_workspaces(_uid())
+
+
+def load_workspace(slug: str) -> Workspace:
+    if using_file_backend():
+        storage_file.ensure_layout()
+        return storage_file.load_workspace(slug)
+    return _hosted_backend().load_workspace(_uid(), slug)
+
+
+def create_workspace(title: str) -> Workspace:
+    if using_file_backend():
+        return storage_file.create_workspace(title)
+    return _hosted_backend().create_workspace(_uid(), title)
+
+
+def load_workspace_messages(slug: str) -> list[ChatMessage]:
+    if using_file_backend():
+        storage_file.ensure_layout()
+        return storage_file.load_workspace_messages(slug)
+    return _hosted_backend().load_workspace_messages(_uid(), slug)
+
+
+def save_workspace_messages(slug: str, messages: list[ChatMessage]) -> None:
+    if using_file_backend():
+        storage_file.save_workspace_messages(slug, messages)
+        return
+    _hosted_backend().save_workspace_messages(_uid(), slug, messages)

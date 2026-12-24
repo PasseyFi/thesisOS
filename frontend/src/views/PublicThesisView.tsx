@@ -3,16 +3,29 @@ import { exportDossierUrl, forkThesis, getPublicDossier } from "../api";
 import { ChangelogFeed } from "../components/ChangelogFeed";
 import { ObservableList } from "../components/ObservableList";
 import { RangeGaugeBar } from "../components/RangeGaugeBar";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { VisualBrief } from "../components/VisualBrief";
 import { requireHostedSignIn } from "../session";
 import type { PublicThesisDossier } from "../types";
+import { btnOutline, btnPrimary } from "../ui";
 
 interface PublicThesisViewProps {
   slug: string;
   onForked: (slug: string) => void;
+  embedded?: boolean;
+  onBack?: () => void;
+  dark?: boolean;
+  onToggleTheme?: () => void;
 }
 
-export function PublicThesisView({ slug, onForked }: PublicThesisViewProps) {
+export function PublicThesisView({
+  slug,
+  onForked,
+  embedded = false,
+  onBack,
+  dark = false,
+  onToggleTheme,
+}: PublicThesisViewProps) {
   const [dossier, setDossier] = useState<PublicThesisDossier | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,29 +76,38 @@ export function PublicThesisView({ slug, onForked }: PublicThesisViewProps) {
   const rangeMap = new Map((dossier?.charts.ranges ?? []).map((item) => [item.ticker, item]));
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className={embedded ? "text-ink" : "min-h-screen bg-paper p-2 text-ink"}>
+      <div className={embedded ? "" : "mx-auto min-h-[calc(100vh-1rem)] max-w-5xl overflow-hidden rounded-xl bg-surface shadow-card"}>
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-6 py-3">
-          <p className="text-xs uppercase tracking-[0.16em] text-muted">ThesisOS · Public Dossier</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {onBack ? (
+              <button type="button" className={btnOutline} onClick={onBack}>
+                Back to list
+              </button>
+            ) : null}
+            <p className="text-xs uppercase tracking-[0.16em] text-muted">ThesisOS · Public Dossier</p>
+          </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="border border-line px-3 py-1.5 text-sm hover:bg-hover" onClick={() => void copyLink()}>
+            <button type="button" className={btnOutline} onClick={() => void copyLink()}>
               {copied ? "Copied" : "Copy Link"}
             </button>
             <button
               type="button"
-              className="border border-line px-3 py-1.5 text-sm hover:bg-hover"
+              className={btnOutline}
               onClick={() => window.open(exportDossierUrl(slug), "_blank", "noopener,noreferrer")}
             >
-              Export HTML
+              View / Share
             </button>
             <button
               type="button"
-              className="border border-slate bg-slate px-3 py-1.5 text-sm text-paper disabled:opacity-50"
+              className={btnPrimary}
               disabled={busy || !thesis}
               onClick={() => void forkToBook()}
             >
-              {busy ? "Forking…" : "Fork to My Book"}
+              {busy ? "Forking…" : "Fork to My Portfolio"}
             </button>
+            {!embedded && onToggleTheme ? <ThemeToggle dark={dark} onToggle={onToggleTheme} /> : null}
           </div>
         </div>
       </header>
@@ -97,7 +119,7 @@ export function PublicThesisView({ slug, onForked }: PublicThesisViewProps) {
           <article className="space-y-6">
             <section>
               <p className="text-xs uppercase tracking-[0.16em] text-muted">{thesis.market}</p>
-              <h1 className="serif mt-1 text-5xl leading-tight">{thesis.title}</h1>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight">{thesis.title}</h1>
               <p className="mt-2 text-sm text-muted">
                 {thesis.stance} · {thesis.timeframe}
                 {thesis.forked_from ? (
@@ -237,6 +259,7 @@ export function PublicThesisView({ slug, onForked }: PublicThesisViewProps) {
           </article>
         ) : null}
       </main>
+      </div>
     </div>
   );
 }

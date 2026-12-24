@@ -59,7 +59,8 @@ def test_create_writes_complete_workspace(isolated_data: Path) -> None:
         )
     )
     thesis = create_thesis_from_claim("claim-new")
-    assert thesis.status == "candidate"
+    assert thesis.status == "watching"
+    assert thesis.visibility == "private"
     assert thesis.slug.startswith("uranium-term-contracting-deficit")
     assert thesis_exists(thesis.slug)
     assert thesis_json_path(thesis.slug).is_file()

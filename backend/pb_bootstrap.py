@@ -47,12 +47,19 @@ BASE_COLLECTIONS: dict[str, list[dict[str, Any]]] = {
         {"name": "routine_id", "type": "text", "required": True},
         {"name": "data", "type": "json", "required": True, "maxSize": 2_000_000},
     ],
+    "workspaces": [
+        {"name": "user_id", "type": "text", "required": True},
+        {"name": "slug", "type": "text", "required": True},
+        {"name": "data", "type": "json", "required": True, "maxSize": 2_000_000},
+        {"name": "messages", "type": "json", "maxSize": 2_000_000},
+    ],
 }
 
 COLLECTION_INDEXES: dict[str, list[str]] = {
     "theses": ["CREATE UNIQUE INDEX idx_theses_user_slug ON theses (user_id, slug)"],
     "inbox_claims": ["CREATE UNIQUE INDEX idx_inbox_user_claim ON inbox_claims (user_id, claim_id)"],
     "routines": ["CREATE UNIQUE INDEX idx_routines_user_routine ON routines (user_id, routine_id)"],
+    "workspaces": ["CREATE UNIQUE INDEX idx_workspaces_user_slug ON workspaces (user_id, slug)"],
 }
 
 
@@ -85,6 +92,8 @@ def _ensure_users_collection(client: PocketBaseClient) -> None:
         patch["fields"] = fields
     if users.get("createRule") is None:
         patch["createRule"] = ""
+    if users.get("manageRule") is None:
+        patch["manageRule"] = "id = @request.auth.id"
     if patch:
         client.update_collection(str(users["id"]), patch)
 

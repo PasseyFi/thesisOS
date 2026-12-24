@@ -3,45 +3,70 @@ import {
   BookOpen,
   Briefcase,
   Circle,
+  CircleHelp,
+  Landmark,
+  LogOut,
+  MessageSquare,
   Moon,
   Plus,
   Settings,
   Sun,
   Timer,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { getMe, getPublicPortfolio, getSettings } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { createWorkspace, getMe, getPublicPortfolio, getSettings, getWorkspaces } from "./api";
 import { signOut } from "./auth";
 import { SignInModal } from "./components/SignInModal";
 import { canonicalPath, parsePath, pathFor, type AppRoute } from "./routes";
-import { configureHostedGate } from "./session";
-import type { MeResponse, SettingsPublic } from "./types";
+import { configureHostedGate, requireHostedSignIn } from "./session";
+import type { MeResponse, SettingsPublic, Workspace } from "./types";
+import { btnGhost, btnPrimary, btnSm, field } from "./ui";
 import { AddThesisView } from "./views/AddThesisView";
 import { ClosedLedgerView } from "./views/ClosedLedgerView";
+import { HelpView } from "./views/HelpView";
 import { PortfolioView } from "./views/PortfolioView";
 import { PublicPortfolioView } from "./views/PublicPortfolioView";
 import { PublicThesisView } from "./views/PublicThesisView";
 import { RoutinesView } from "./views/RoutinesView";
 import { SettingsView } from "./views/SettingsView";
 import { CioDeskView } from "./views/CioDeskView";
+import { WorkspaceChatView } from "./views/WorkspaceChatView";
 
 const THEME_KEY = "thesisos-theme";
 
 const NAV: { route: AppRoute; label: string; icon: typeof BookOpen }[] = [
-  { route: { kind: "portfolio" }, label: "Portfolio", icon: Briefcase },
+  { route: { kind: "portfolio" }, label: "Overview", icon: Briefcase },
   { route: { kind: "theses", slug: null }, label: "Theses", icon: BookOpen },
-  { route: { kind: "add", tab: "library" }, label: "Add new thesis", icon: Plus },
+  { route: { kind: "add", tab: "library", slug: null }, label: "Add new thesis", icon: Plus },
   { route: { kind: "routines" }, label: "Routines", icon: Timer },
   { route: { kind: "closed" }, label: "Closed", icon: Archive },
+];
+
+const NAV_SECONDARY: { route: AppRoute; label: string; icon: typeof BookOpen }[] = [
   { route: { kind: "settings" }, label: "Settings", icon: Settings },
+  { route: { kind: "help" }, label: "Help", icon: CircleHelp },
 ];
 
 function readStoredDark(): boolean {
   try {
-    return localStorage.getItem(THEME_KEY) !== "light";
+    return localStorage.getItem(THEME_KEY) === "dark";
   } catch {
-    return true;
+    return false;
   }
+}
+
+function pageTitle(route: AppRoute, workspaces: Workspace[]): string {
+  if (route.kind === "portfolio") return "Overview";
+  if (route.kind === "theses") return route.slug ? "Thesis" : "Theses";
+  if (route.kind === "add") return "Add new thesis";
+  if (route.kind === "routines") return "Routines";
+  if (route.kind === "closed") return "Closed";
+  if (route.kind === "settings") return "Settings";
+  if (route.kind === "help") return "Help";
+  if (route.kind === "workspace") {
+    return workspaces.find((item) => item.slug === route.slug)?.title ?? route.slug;
+  }
+  return "ThesisOS";
 }
 
 function navActive(route: AppRoute, item: AppRoute): boolean {
@@ -50,12 +75,25 @@ function navActive(route: AppRoute, item: AppRoute): boolean {
   return route.kind === item.kind;
 }
 
+function sidebarHandle(handle: string): string {
+  const value = handle.trim();
+  if (!value) return "";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
 export default function App() {
   const [path, setPath] = useState(() => window.location.pathname);
   const [dark, setDark] = useState(readStoredDark);
   const [settings, setSettings] = useState<SettingsPublic | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const [workspaceTitle, setWorkspaceTitle] = useState("");
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [creatingBusy, setCreatingBusy] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef<HTMLDivElement | null>(null);
 
   const route = parsePath(path);
   const hostedSignedOut = Boolean(me?.hosted_mode && !me.user);
@@ -100,6 +138,15 @@ export default function App() {
     }
   }
 
+  async function refreshWorkspaces() {
+    try {
+      const rows = await getWorkspaces();
+      setWorkspaces(rows);
+    } catch {
+      setWorkspaces([]);
+    }
+  }
+
   useEffect(() => {
     void refreshSession();
   }, []);
@@ -120,8 +167,49 @@ export default function App() {
       });
   }, [route.kind, me?.user?.user_id]);
 
+  useEffect(() => {
+    void refreshWorkspaces();
+  }, [me?.user?.user_id, hostedSignedOut]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (!accountRef.current?.contains(event.target as Node)) {
+        setAccountOpen(false);
+      }
+    }
+    window.addEventListener("mousedown", onPointerDown);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [accountOpen]);
+
   function openThesis(slug: string) {
     navigate(`/theses/${slug}`);
+  }
+
+  function startCreateWorkspace() {
+    if (!requireHostedSignIn()) return;
+    setCreatingWorkspace(true);
+    setWorkspaceError(null);
+    setWorkspaceTitle("");
+  }
+
+  async function submitCreateWorkspace() {
+    if (!requireHostedSignIn()) return;
+    const title = workspaceTitle.trim();
+    if (!title || creatingBusy) return;
+    setCreatingBusy(true);
+    setWorkspaceError(null);
+    try {
+      const created = await createWorkspace({ title });
+      await refreshWorkspaces();
+      setCreatingWorkspace(false);
+      setWorkspaceTitle("");
+      navigate(`/workspaces/${created.slug}`);
+    } catch (err: unknown) {
+      setWorkspaceError(err instanceof Error ? err.message : "Could not create workspace");
+    } finally {
+      setCreatingBusy(false);
+    }
   }
 
   const live = settings?.mode === "live";
@@ -130,7 +218,12 @@ export default function App() {
   if (route.kind === "public-thesis") {
     return (
       <>
-        <PublicThesisView slug={route.slug} onForked={openThesis} />
+        <PublicThesisView
+          slug={route.slug}
+          onForked={openThesis}
+          dark={dark}
+          onToggleTheme={() => setDark((value) => !value)}
+        />
         <SignInModal
           open={signInOpen}
           onClose={() => setSignInOpen(false)}
@@ -145,7 +238,12 @@ export default function App() {
   if (route.kind === "public-portfolio") {
     return (
       <>
-        <PublicPortfolioView handle={route.handle} onForked={openThesis} />
+        <PublicPortfolioView
+          handle={route.handle}
+          onForked={openThesis}
+          dark={dark}
+          onToggleTheme={() => setDark((value) => !value)}
+        />
         <SignInModal
           open={signInOpen}
           onClose={() => setSignInOpen(false)}
@@ -160,11 +258,11 @@ export default function App() {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-paper text-ink">
       {hostedSignedOut ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2 text-sm">
+        <div className="mx-2 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface px-4 py-2 text-sm shadow-card ring-1 ring-ink/10">
           <p>Viewing Public Showcase Fund · Sign in to fork theses & get 10 free AI runs.</p>
           <button
             type="button"
-            className="border border-slate bg-slate px-3 py-1 text-sm text-paper"
+            className={btnPrimary}
             onClick={() => setSignInOpen(true)}
           >
             Sign in
@@ -172,14 +270,22 @@ export default function App() {
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex h-full w-56 shrink-0 flex-col border-r border-line bg-surface">
-          <div className="border-b border-line px-3 py-3">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-muted">
-              {me?.hosted_mode ? (hostedSignedOut ? "Public showcase" : "Hosted IC workspace") : "Local IC workspace"}
-            </p>
-            <h1 className="serif mt-1 text-2xl">ThesisOS</h1>
+        <aside className="flex h-full w-64 shrink-0 flex-col bg-paper">
+          <div className="px-3 py-3">
+            <div className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+              <div className="flex size-8 items-center justify-center rounded-lg bg-slate text-paper">
+                <Landmark size={16} />
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate text-[13px] font-medium text-muted">ThesisOS</h1>
+                <p className="truncate text-[11px] text-muted/80">
+                  {me?.hosted_mode ? (hostedSignedOut ? "Public showcase" : "Hosted IC workspace") : "Local IC workspace"}
+                </p>
+              </div>
+            </div>
           </div>
-          <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+          <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-1">
+            <p className="px-2 pb-1 pt-2 text-[11px] font-medium text-muted">Portfolio</p>
             {NAV.map((item) => {
               const Icon = item.icon;
               const active = navActive(route, item.route);
@@ -187,44 +293,200 @@ export default function App() {
                 <button
                   key={item.label}
                   type="button"
-                  className={`flex items-center gap-2 border-l-2 px-2.5 py-1.5 text-left text-sm ${
-                    active
-                      ? "border-slate bg-hover text-ink"
-                      : "border-transparent text-muted hover:bg-hover hover:text-ink"
+                  className={`flex h-7 items-center gap-2 rounded-md px-2 text-left text-[13px] ${
+                    active ? "bg-hover font-medium text-muted" : "text-muted hover:bg-hover"
                   }`}
                   onClick={() => navigate(pathFor(item.route))}
                 >
-                  <Icon size={15} />
+                  <Icon size={14} />
+                  {item.label}
+                </button>
+              );
+            })}
+            <div className="mt-3 flex items-center justify-between px-2 pb-1 pt-2">
+              <p className="text-[11px] font-medium text-muted">Workspace</p>
+              <button
+                type="button"
+                className="rounded-md p-1 text-muted hover:bg-hover hover:text-ink"
+                aria-label="Create workspace"
+                title="Create workspace"
+                onClick={startCreateWorkspace}
+              >
+                <Plus size={14} />
+              </button>
+            </div>
+            {creatingWorkspace ? (
+              <form
+                className="px-2 pb-1"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void submitCreateWorkspace();
+                }}
+              >
+                <input
+                  className={`${field} h-8`}
+                  value={workspaceTitle}
+                  onChange={(event) => setWorkspaceTitle(event.target.value)}
+                  placeholder="Workspace name"
+                  autoFocus
+                  maxLength={80}
+                />
+                <div className="mt-1 flex gap-1">
+                  <button
+                    type="submit"
+                    className={`${btnPrimary} ${btnSm}`}
+                    disabled={creatingBusy || !workspaceTitle.trim()}
+                  >
+                    Create
+                  </button>
+                  <button
+                    type="button"
+                    className={`${btnGhost} ${btnSm} text-muted`}
+                    onClick={() => {
+                      setCreatingWorkspace(false);
+                      setWorkspaceError(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {workspaceError ? <p className="mt-1 text-xs text-crimson">{workspaceError}</p> : null}
+              </form>
+            ) : null}
+            {workspaces.map((workspace) => {
+              const active = route.kind === "workspace" && route.slug === workspace.slug;
+              return (
+                <button
+                  key={workspace.slug}
+                  type="button"
+                  className={`flex h-7 items-center gap-2 rounded-md px-2 text-left text-[13px] ${
+                    active ? "bg-hover font-medium text-muted" : "text-muted hover:bg-hover"
+                  }`}
+                  onClick={() => navigate(`/workspaces/${workspace.slug}`)}
+                >
+                  <MessageSquare size={14} />
+                  <span className="truncate">{workspace.title}</span>
+                </button>
+              );
+            })}
+            <p className="px-2 pb-1 pt-3 text-[11px] font-medium text-muted">Misc</p>
+            {NAV_SECONDARY.map((item) => {
+              const Icon = item.icon;
+              const active = navActive(route, item.route);
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={`flex h-7 items-center gap-2 rounded-md px-2 text-left text-[13px] ${
+                    active ? "bg-hover font-medium text-muted" : "text-muted hover:bg-hover"
+                  }`}
+                  onClick={() => navigate(pathFor(item.route))}
+                >
+                  <Icon size={14} />
                   {item.label}
                 </button>
               );
             })}
           </nav>
-          <div className="flex items-center justify-between border-t border-line px-3 py-2">
-            <button
-              type="button"
-              className="border border-line p-1.5 text-muted hover:bg-hover"
-              aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-              title={dark ? "Light theme" : "Dark theme"}
-              onClick={() => setDark((value) => !value)}
-            >
-              {dark ? <Sun size={14} /> : <Moon size={14} />}
-            </button>
-            <div className="flex items-center gap-1">
+          <div className="flex items-center justify-between px-3 py-3">
+            <div className="relative min-w-0" ref={accountRef}>
               {me?.hosted_mode && me.user ? (
+                <>
+                  <button
+                    type="button"
+                    className="max-w-[9.5rem] truncate rounded-md px-2 py-1 text-left text-[13px] text-muted hover:bg-hover hover:text-ink"
+                    aria-haspopup="menu"
+                    aria-expanded={accountOpen}
+                    onClick={() => setAccountOpen((open) => !open)}
+                  >
+                    {sidebarHandle(me.user.handle)}
+                  </button>
+                  {accountOpen ? (
+                    <div
+                      role="menu"
+                      className="absolute bottom-full left-0 z-20 mb-1 w-40 rounded-md border border-line bg-surface py-1 shadow-card"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-muted hover:bg-hover hover:text-ink"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          navigate("/settings");
+                        }}
+                      >
+                        <Settings size={14} />
+                        Settings
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-crimson hover:bg-hover"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          void signOut().then(() => refreshSession());
+                        }}
+                      >
+                        <LogOut size={14} />
+                        Log out
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              ) : hostedSignedOut ? (
                 <button
                   type="button"
-                  className="border border-line px-2 py-1 text-[11px] text-muted hover:bg-hover"
-                  onClick={() => {
-                    void signOut().then(() => refreshSession());
-                  }}
+                  className="rounded-md px-2 py-1 text-[13px] text-muted hover:bg-hover hover:text-ink"
+                  onClick={() => setSignInOpen(true)}
                 >
-                  Sign out
+                  Sign in
                 </button>
-              ) : null}
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-md px-2 py-1 text-left text-[13px] text-muted hover:bg-hover hover:text-ink"
+                    aria-haspopup="menu"
+                    aria-expanded={accountOpen}
+                    onClick={() => setAccountOpen((open) => !open)}
+                  >
+                    Local
+                  </button>
+                  {accountOpen ? (
+                    <div
+                      role="menu"
+                      className="absolute bottom-full left-0 z-20 mb-1 w-40 rounded-md border border-line bg-surface py-1 shadow-card"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-muted hover:bg-hover hover:text-ink"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          navigate("/settings");
+                        }}
+                      >
+                        <Settings size={14} />
+                        Settings
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                className={`border p-1.5 ${live ? "border-forest text-forest" : "border-amber text-amber"}`}
+                className="rounded-md p-1.5 text-muted hover:bg-hover hover:text-ink"
+                aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+                title={dark ? "Light theme" : "Dark theme"}
+                onClick={() => setDark((value) => !value)}
+              >
+                {dark ? <Sun size={14} /> : <Moon size={14} />}
+              </button>
+              <button
+                type="button"
+                className={`rounded-md p-1.5 ${live ? "text-forest" : "text-amber"}`}
                 aria-label={liveLabel}
                 title={liveLabel}
                 onClick={() => {
@@ -236,7 +498,11 @@ export default function App() {
             </div>
           </div>
         </aside>
-        <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+        <main className="m-2 ml-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-surface shadow-card">
+          <header className="flex h-14 shrink-0 items-center border-b border-line px-4">
+            <p className="text-sm font-medium">{pageTitle(route, workspaces)}</p>
+          </header>
+          <div className={`min-h-0 flex-1 ${route.kind === "workspace" ? "overflow-hidden" : "overflow-auto"}`}>
           {route.kind === "portfolio" ? (
             <PortfolioView
               onOpenThesis={openThesis}
@@ -248,15 +514,20 @@ export default function App() {
             <CioDeskView
               focusSlug={route.slug}
               onSelectSlug={(slug) => navigate(`/theses/${slug}`)}
+              onBack={() => navigate("/theses")}
               onAddThesis={() => navigate("/add/library")}
             />
           ) : null}
           {route.kind === "add" ? (
             <AddThesisView
               tab={route.tab}
-              onTabChange={(tab) => navigate(tab === "ingest" ? "/add/ingest" : "/add/library")}
+              librarySlug={route.slug}
+              onTabChange={(tab) =>
+                navigate(tab === "ingest" ? "/add/ingest" : tab === "write" ? "/add/write" : "/add/library")
+              }
               onOpenThesis={openThesis}
-              onOpenPublicThesis={(slug) => navigate(`/t/${slug}`)}
+              onOpenPublicThesis={(slug) => navigate(`/add/library/${slug}`)}
+              onBackToLibrary={() => navigate("/add/library")}
             />
           ) : null}
           {route.kind === "routines" ? <RoutinesView /> : null}
@@ -264,6 +535,16 @@ export default function App() {
           {route.kind === "settings" ? (
             <SettingsView onSaved={setSettings} me={me} onProfileSaved={() => void refreshSession()} />
           ) : null}
+          {route.kind === "help" ? (
+            <HelpView
+              onGoToLibrary={() => navigate("/add/library")}
+              onGoToIngest={() => navigate("/add/ingest")}
+              onGoToTheses={() => navigate("/theses")}
+              onGoToPortfolio={() => navigate("/portfolio")}
+            />
+          ) : null}
+          {route.kind === "workspace" ? <WorkspaceChatView slug={route.slug} /> : null}
+          </div>
         </main>
       </div>
       <SignInModal

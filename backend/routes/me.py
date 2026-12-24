@@ -35,6 +35,7 @@ def get_me(request: Request) -> MeResponse:
     return MeResponse(
         hosted_mode=True,
         user=profile,
+        email=user.email,
         free_runs_used=profile.free_runs_used,
         free_runs_limit=profile.free_runs_limit,
     )
@@ -64,6 +65,7 @@ def patch_me(payload: ProfileUpdate, request: Request) -> Profile:
         if existing is not None and existing.user_id != user.id:
             raise HTTPException(status_code=409, detail="Handle already taken")
         updates["handle"] = handle
+        updates["display_name"] = handle
     if payload.display_name is not None:
         updates["display_name"] = payload.display_name.strip()
     if payload.portfolio_public is not None:

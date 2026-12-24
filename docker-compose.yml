@@ -27,7 +27,7 @@ services:
     build:
       context: .
       args:
-        VITE_PB_URL: ${VITE_PB_URL:-http://localhost:8090}
+        VITE_PB_URL: ${VITE_PB_URL:-http://127.0.0.1:8090}
     restart: unless-stopped
     expose:
       - "8000"

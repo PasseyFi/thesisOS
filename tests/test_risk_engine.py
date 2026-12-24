@@ -181,6 +181,28 @@ def test_inverse_vol_underweights_higher_vol_and_respects_caps() -> None:
     assert tight_vol < 25.0
 
 
+def test_unsized_active_thesis_appears_and_can_be_sized() -> None:
+    daily_cov = np.array([[0.0004]])
+    returns = _returns_from_cov(daily_cov, seed=4)
+    returns.columns = ["TLT"]
+    thesis = _thesis(
+        "duration",
+        [{"ticker": "TLT", "direction": "long", "size_pct": 0.0}],
+        status="active",
+    )
+    report = compute_portfolio_risk(
+        [thesis],
+        Portfolio(cash_pct=100.0, allocations=[], updated_at="2026-12-23T00:00:00Z"),
+        returns=returns,
+        last_prices={"TLT": 80.0},
+        benchmark_changes=pd.DataFrame(),
+    )
+    assert [row.ticker for row in report.positions] == ["TLT"]
+    assert report.positions[0].current_size_pct == 0.0
+    assert report.positions[0].recommended_size_pct > 0
+    assert report.correlation_matrix.tickers == ["TLT"]
+
+
 def test_apply_sizing_persists_weights_and_changelog(isolated_data: Path, monkeypatch) -> None:
     thesis = load_thesis("copper-structural-deficit")
     save_thesis(thesis)

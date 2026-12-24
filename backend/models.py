@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class Observable(BaseModel):
@@ -49,14 +49,49 @@ class Position(BaseModel):
 
 class KeyFact(BaseModel):
     claim: str
-    source_title: str
+    source_title: str = "Research"
     url: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_fact(cls, value: object) -> object:
+        if isinstance(value, str):
+            claim = value.strip()
+            return {"claim": claim, "source_title": "Research", "url": ""}
+        if isinstance(value, dict):
+            claim = str(
+                value.get("claim")
+                or value.get("text")
+                or value.get("fact")
+                or value.get("bullet")
+                or value.get("summary")
+                or ""
+            ).strip()
+            source = str(
+                value.get("source_title") or value.get("source") or value.get("title") or "Research"
+            ).strip()
+            url = str(value.get("url") or value.get("link") or "").strip()
+            return {"claim": claim, "source_title": source or "Research", "url": url}
+        return value
 
 
 class Catalyst(BaseModel):
     date_or_window: str
     event: str
     expected_impact: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_catalyst(cls, value: object) -> object:
+        if isinstance(value, str):
+            event = value.strip()
+            return {"date_or_window": "", "event": event, "expected_impact": ""}
+        if isinstance(value, dict):
+            event = str(value.get("event") or value.get("text") or value.get("catalyst") or "").strip()
+            window = str(value.get("date_or_window") or value.get("date") or value.get("window") or "").strip()
+            impact = str(value.get("expected_impact") or value.get("impact") or "").strip()
+            return {"date_or_window": window, "event": event, "expected_impact": impact}
+        return value
 
 
 class ExpressionStrategy(BaseModel):
@@ -99,7 +134,7 @@ class Thesis(BaseModel):
     catalysts: list[Catalyst] = Field(default_factory=list)
     pre_mortem: str = ""
     conviction: Literal["low", "medium", "high"] = "medium"
-    visibility: Literal["private", "public"] = "public"
+    visibility: Literal["private", "public"] = "private"
     forked_from: Optional[str] = None
     locked: bool = False
 
@@ -323,6 +358,7 @@ class ThesisPatch(BaseModel):
     positions: Optional[list[Position]] = None
     conviction: Optional[Literal["low", "medium", "high"]] = None
     visibility: Optional[Literal["private", "public"]] = None
+    status: Optional[Literal["candidate", "watching", "active"]] = None
 
     @field_validator("theme_tags", mode="before")
     @classmethod
@@ -414,11 +450,101 @@ class IcExpressionDraft(BaseModel):
     catalysts: list[Catalyst] = Field(default_factory=list)
     stance: Literal["bull", "bear", "relative_value"] = "bull"
 
+    @field_validator("expression_strategy", mode="before")
+    @classmethod
+    def _coerce_strategy(cls, value: object) -> object:
+        if isinstance(value, str):
+            return {"structure": "directional", "rationale": value.strip(), "hedge_rationale": ""}
+        return value
+
+    @field_validator("positions", mode="before")
+    @classmethod
+    def _coerce_positions(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        rows: list[object] = []
+        for item in value:
+            if isinstance(item, str) and item.strip():
+                rows.append({"ticker": item.strip().upper(), "direction": "long", "role": ""})
+            else:
+                rows.append(item)
+        return rows
+
+    @field_validator("stance", mode="before")
+    @classmethod
+    def _coerce_stance(cls, value: object) -> object:
+        raw = str(value or "bull").strip().lower().replace(" ", "_")
+        if raw in {"bull", "long", "bullish"}:
+            return "bull"
+        if raw in {"bear", "short", "bearish"}:
+            return "bear"
+        if raw in {"relative_value", "relative", "pair", "long_short"}:
+            return "relative_value"
+        return value
+
 
 class IcRiskDraft(BaseModel):
-    pre_mortem: str
+    pre_mortem: str = ""
     contrarian_view: str
     observables: list[Observable] = Field(default_factory=list)
+
+    @field_validator("observables", mode="before")
+    @classmethod
+    def _coerce_observables(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        rows: list[object] = []
+        for index, item in enumerate(value):
+            if isinstance(item, str) and item.strip():
+                description = item.strip()
+                rows.append(
+                    {
+                        "id": f"ic-obs-{index + 1}",
+                        "kind": infer_observable_kind(description),
+                        "description": description,
+                        "rule_type": "qualitative",
+                    }
+                )
+            elif isinstance(item, dict):
+                description = str(item.get("description") or item.get("text") or item.get("observable") or "").strip()
+                kind = item.get("kind") or infer_observable_kind(description)
+                rows.append(
+                    {
+                        **item,
+                        "id": str(item.get("id") or f"ic-obs-{index + 1}"),
+                        "kind": kind,
+                        "description": description or str(item.get("description") or ""),
+                        "rule_type": item.get("rule_type") or "qualitative",
+                    }
+                )
+            else:
+                rows.append(item)
+        return rows
+
+
+class ThesisDraftRequest(BaseModel):
+    title: str
+    market: str = "General"
+    core_thesis: str
+    contrarian_view: str = ""
+    tickers: list[str] = Field(default_factory=list)
+    timeframe: str = "6-12 months"
+    theme_tags: list[str] = Field(default_factory=list)
+    stance: Literal["bull", "bear", "relative_value"] = "bull"
+
+    @field_validator("theme_tags", mode="before")
+    @classmethod
+    def _coerce_tags(cls, value: object) -> object:
+        return normalize_theme_tags(value)
+
+    @field_validator("tickers", mode="before")
+    @classmethod
+    def _coerce_tickers(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip().upper() for part in re.split(r"[,;\s]+", value) if part.strip()]
+        if isinstance(value, list):
+            return [str(item).strip().upper() for item in value if str(item).strip()]
+        return []
 
 
 class ChartPoint(BaseModel):
@@ -706,6 +832,7 @@ class ProfileUpdate(BaseModel):
 class MeResponse(BaseModel):
     hosted_mode: bool
     user: Optional[Profile] = None
+    email: str = ""
     free_runs_used: int = 0
     free_runs_limit: int = 10
 
@@ -730,3 +857,31 @@ class PublicThesisCard(BaseModel):
     updated_at: str
     handle: str
     display_name: str
+
+
+class Workspace(BaseModel):
+    slug: str
+    title: str
+    created_at: str
+    updated_at: str
+    is_default: bool = False
+
+
+class WorkspaceCreate(BaseModel):
+    title: str
+
+
+class WorkspaceDetail(BaseModel):
+    workspace: Workspace
+    messages: list[ChatMessage] = Field(default_factory=list)
+
+
+class WorkspaceChatRequest(BaseModel):
+    message: str
+
+
+class WorkspaceChatResponse(BaseModel):
+    messages: list[ChatMessage]
+    reply: str
+    mode: Literal["live", "demo"]
+    model: str

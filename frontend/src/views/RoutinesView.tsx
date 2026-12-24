@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getRoutineHistory, getRoutines, runRoutine, updateRoutine } from "../api";
 import type { Routine, RoutineInterval, RoutineRun } from "../types";
+import { btnOutline } from "../ui";
 
 const INTERVALS: RoutineInterval[] = ["15m", "1h", "6h", "daily"];
 
@@ -63,7 +64,7 @@ export function RoutinesView() {
 
   return (
     <div className="px-6 py-6">
-      <h2 className="text-2xl">Routines</h2>
+      <h2 className="text-2xl font-semibold tracking-tight">Routines</h2>
       <p className="mt-1 text-sm text-muted">
         Scheduled Watchtower checks. Price Watchtower uses Python and yfinance only.
       </p>
@@ -93,7 +94,7 @@ export function RoutinesView() {
               <label className="text-sm">
                 Interval
                 <select
-                  className="mono ml-2 border border-line bg-paper px-2 py-1"
+                  className="mono ml-2 h-9 rounded-md border border-line bg-surface px-3 text-sm shadow-xs"
                   value={routine.interval}
                   disabled={busyId === routine.id}
                   onChange={(event) => {
@@ -109,7 +110,7 @@ export function RoutinesView() {
               </label>
               <button
                 type="button"
-                className="border border-line px-3 py-1.5 text-sm disabled:opacity-50"
+                className={btnOutline}
                 disabled={busyId === routine.id}
                 onClick={() => {
                   void runNow(routine);

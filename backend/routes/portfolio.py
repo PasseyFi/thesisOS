@@ -173,7 +173,7 @@ def apply_portfolio_sizing(payload: ApplySizingRequest) -> PortfolioRiskReport:
         positions = []
         for position in thesis.positions:
             row = by_key.get((thesis.slug, position.ticker.upper()))
-            if row is None or position.size_pct <= 0:
+            if row is None:
                 positions.append(position)
                 continue
             next_size = round(row.recommended_size_pct, 4)

@@ -1,24 +1,44 @@
 import { useEffect, useState } from "react";
-import { forkThesis, getPublicTheses } from "../api";
+import { exportDossierUrl, forkThesis, getPublicTheses } from "../api";
 import { requireHostedSignIn } from "../session";
 import type { PublicThesisCard } from "../types";
+import { btnOutline, btnPrimary, tabList, tabTrigger, tabTriggerActive } from "../ui";
 import { InboxView } from "./InboxView";
+import { PublicThesisView } from "./PublicThesisView";
+import { WriteThesisView } from "./WriteThesisView";
+
+export type AddThesisTab = "library" | "write" | "ingest";
 
 interface AddThesisViewProps {
-  tab: "library" | "ingest";
-  onTabChange: (tab: "library" | "ingest") => void;
+  tab: AddThesisTab;
+  librarySlug: string | null;
+  onTabChange: (tab: AddThesisTab) => void;
   onOpenThesis: (slug: string) => void;
   onOpenPublicThesis: (slug: string) => void;
+  onBackToLibrary: () => void;
 }
 
-export function AddThesisView({ tab, onTabChange, onOpenThesis, onOpenPublicThesis }: AddThesisViewProps) {
+const TABS: { id: AddThesisTab; label: string }[] = [
+  { id: "library", label: "Thesis library" },
+  { id: "write", label: "Write a thesis" },
+  { id: "ingest", label: "Extract theses from external content" },
+];
+
+export function AddThesisView({
+  tab,
+  librarySlug,
+  onTabChange,
+  onOpenThesis,
+  onOpenPublicThesis,
+  onBackToLibrary,
+}: AddThesisViewProps) {
   const [cards, setCards] = useState<PublicThesisCard[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busySlug, setBusySlug] = useState<string | null>(null);
-  const [loading, setLoading] = useState(tab === "library");
+  const [loading, setLoading] = useState(tab === "library" && !librarySlug);
 
   useEffect(() => {
-    if (tab !== "library") return;
+    if (tab !== "library" || librarySlug) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -35,7 +55,7 @@ export function AddThesisView({ tab, onTabChange, onOpenThesis, onOpenPublicThes
     return () => {
       cancelled = true;
     };
-  }, [tab]);
+  }, [tab, librarySlug]);
 
   async function fork(slug: string) {
     if (!requireHostedSignIn()) return;
@@ -51,29 +71,36 @@ export function AddThesisView({ tab, onTabChange, onOpenThesis, onOpenPublicThes
     }
   }
 
+  if (tab === "library" && librarySlug) {
+    return (
+      <PublicThesisView
+        slug={librarySlug}
+        embedded
+        onBack={onBackToLibrary}
+        onForked={onOpenThesis}
+      />
+    );
+  }
+
   return (
     <div className="mx-auto max-w-5xl px-6 py-6">
-      <h2 className="serif text-4xl">Add new thesis</h2>
-      <p className="mt-2 max-w-2xl text-sm text-muted">
-        Fork a public thesis from the library, or ingest a source and open a new workspace.
+      <h2 className="text-2xl font-semibold tracking-tight">Add new thesis</h2>
+      <p className="mt-1 max-w-2xl text-sm text-muted">
+        Fork a public thesis, write one yourself, or extract candidate theses from a letter, podcast, or post.
+        New theses stay private until you share them.
       </p>
 
-      <div className="mt-5 flex border-b border-line">
-        {(
-          [
-            ["library", "Thesis library"],
-            ["ingest", "Ingest"],
-          ] as const
-        ).map(([value, label]) => (
+      <div className={`mt-5 ${tabList}`} role="tablist" aria-label="Add thesis">
+        {TABS.map((item) => (
           <button
-            key={value}
+            key={item.id}
             type="button"
-            className={`border-b-2 px-3 py-2 text-sm ${
-              tab === value ? "border-slate text-ink" : "border-transparent text-muted hover:text-ink"
-            }`}
-            onClick={() => onTabChange(value)}
+            role="tab"
+            aria-selected={tab === item.id}
+            className={`${tabTrigger} ${tab === item.id ? tabTriggerActive : ""}`}
+            onClick={() => onTabChange(item.id)}
           >
-            {label}
+            {item.label}
           </button>
         ))}
       </div>
@@ -87,33 +114,42 @@ export function AddThesisView({ tab, onTabChange, onOpenThesis, onOpenPublicThes
             <p className="text-sm text-muted">No public theses in the library yet.</p>
           ) : null}
           {cards.map((card) => (
-            <article key={`${card.handle}-${card.slug}`} className="border border-line bg-surface p-4">
+            <article key={`${card.handle}-${card.slug}`} className="rounded-xl border border-line bg-surface p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs uppercase tracking-[0.16em] text-muted">{card.market}</p>
-                  <h3 className="serif mt-1 text-2xl">{card.title}</h3>
+                  <button
+                    type="button"
+                    className="mt-1 text-left text-lg font-semibold tracking-tight hover:underline"
+                    onClick={() => onOpenPublicThesis(card.slug)}
+                  >
+                    {card.title}
+                  </button>
                   <p className="mt-1 text-sm text-muted">
                     {card.display_name} · <span className="mono">/p/{card.handle}</span> ·{" "}
                     <span className="mono">{card.updated_at.slice(0, 10)}</span>
                   </p>
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="border border-line px-3 py-1.5 text-sm hover:bg-hover"
-                    onClick={() => onOpenPublicThesis(card.slug)}
-                  >
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={btnOutline} onClick={() => onOpenPublicThesis(card.slug)}>
                     Open
                   </button>
                   <button
                     type="button"
-                    className="border border-slate bg-slate px-3 py-1.5 text-sm text-paper disabled:opacity-50"
+                    className={btnOutline}
+                    onClick={() => window.open(exportDossierUrl(card.slug), "_blank", "noopener,noreferrer")}
+                  >
+                    View / Share
+                  </button>
+                  <button
+                    type="button"
+                    className={btnPrimary}
                     disabled={busySlug === card.slug}
                     onClick={() => {
                       void fork(card.slug);
                     }}
                   >
-                    Fork to My Book
+                    Fork to My Portfolio
                   </button>
                 </div>
               </div>
@@ -121,11 +157,14 @@ export function AddThesisView({ tab, onTabChange, onOpenThesis, onOpenPublicThes
             </article>
           ))}
         </div>
-      ) : (
+      ) : null}
+
+      {tab === "write" ? <WriteThesisView onOpenThesis={onOpenThesis} /> : null}
+      {tab === "ingest" ? (
         <div className="mt-5">
           <InboxView onOpenThesis={onOpenThesis} />
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

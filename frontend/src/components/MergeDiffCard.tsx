@@ -1,4 +1,5 @@
 import type { InboxClaim } from "../types";
+import { btnOutline, btnPrimary } from "../ui";
 
 interface MergeDiffCardProps {
   claim: InboxClaim;
@@ -20,7 +21,7 @@ export function MergeDiffCard({ claim, busy, onCreate, onMerge, onDiscard }: Mer
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-[0.14em] text-muted">{claim.source_title}</p>
-          <h3 className="serif text-2xl">{claim.title}</h3>
+          <h3 className="text-lg font-semibold tracking-tight">{claim.title}</h3>
         </div>
         <span className="border border-line px-2 py-1 text-xs uppercase tracking-wide text-muted">
           {claim.market}
@@ -71,7 +72,7 @@ export function MergeDiffCard({ claim, busy, onCreate, onMerge, onDiscard }: Mer
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              className="border border-slate bg-slate px-3 py-1.5 text-sm text-white disabled:opacity-50"
+              className={btnPrimary}
               disabled={busy}
               onClick={onCreate}
             >
@@ -79,7 +80,7 @@ export function MergeDiffCard({ claim, busy, onCreate, onMerge, onDiscard }: Mer
             </button>
             <button
               type="button"
-              className="border border-line px-3 py-1.5 text-sm disabled:opacity-50"
+              className={btnOutline}
               disabled={busy}
               onClick={onMerge}
             >
@@ -87,7 +88,7 @@ export function MergeDiffCard({ claim, busy, onCreate, onMerge, onDiscard }: Mer
             </button>
             <button
               type="button"
-              className="border border-line px-3 py-1.5 text-sm disabled:opacity-50"
+              className={btnOutline}
               disabled={busy}
               onClick={onDiscard}
             >

@@ -80,6 +80,22 @@ def test_showcase_and_private_portfolio_privacy(hosted_client: TestClient) -> No
     assert visible.json()["handle"] == "alice-book"
 
 
+def test_handle_is_stored_lowercase_and_returned_on_me(hosted_client: TestClient) -> None:
+    hosted_client.get("/api/theses", headers=_auth(USER_A))
+    patched = hosted_client.patch(
+        "/api/me",
+        headers=_auth(USER_A),
+        json={"handle": "Alice-Book"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["handle"] == "alice-book"
+    assert patched.json()["display_name"] == "alice-book"
+    me = hosted_client.get("/api/me", headers=_auth(USER_A))
+    assert me.status_code == 200
+    assert me.json()["user"]["handle"] == "alice-book"
+    assert "email" in me.json()
+
+
 def test_fork_across_users_from_showcase(hosted_client: TestClient) -> None:
     blocked = hosted_client.post("/api/theses/ai-power-bottleneck/fork")
     assert blocked.status_code == 401
@@ -171,6 +187,76 @@ def test_public_thesis_library_lists_showcase(hosted_client: TestClient) -> None
     assert all("core_thesis" in item for item in rows)
 
 
+def test_hosted_workspaces_are_private_and_chat_requires_sign_in(hosted_client: TestClient) -> None:
+    signed_out = hosted_client.get("/api/workspaces")
+    assert signed_out.status_code == 200
+    assert signed_out.json()[0]["slug"] == "default"
+
+    blocked = hosted_client.post("/api/workspaces", json={"title": "Secret desk"})
+    assert blocked.status_code == 401
+
+    created = hosted_client.post("/api/workspaces", headers=_auth(USER_A), json={"title": "Alice notes"})
+    assert created.status_code == 200
+    assert created.json()["slug"] == "alice-notes"
+
+    other = hosted_client.get("/api/workspaces", headers=_auth(USER_B))
+    assert other.status_code == 200
+    slugs = {item["slug"] for item in other.json()}
+    assert "alice-notes" not in slugs
+    assert "default" in slugs
+
+    chat_blocked = hosted_client.post("/api/workspaces/default/chat", json={"message": "hello"})
+    assert chat_blocked.status_code == 401
+
+
+def test_same_title_gets_unique_slugs_across_users(hosted_client: TestClient) -> None:
+    payload = {
+        "title": "Shared Duration Rally",
+        "market": "Rates",
+        "core_thesis": "Real yields peak and duration outperforms.",
+        "tickers": ["TLT"],
+    }
+    first = hosted_client.post("/api/theses/draft", headers=_auth(USER_A), json=payload)
+    second = hosted_client.post("/api/theses/draft", headers=_auth(USER_B), json=payload)
+    assert first.status_code == 200
+    assert second.status_code == 200
+    slug_a = first.json()["slug"]
+    slug_b = second.json()["slug"]
+    assert slug_a != slug_b
+    assert slug_a.startswith("shared-duration-rally-")
+    assert slug_b.startswith("shared-duration-rally-")
+
+
+def test_public_export_html_works_for_another_users_thesis(hosted_client: TestClient) -> None:
+    created = hosted_client.post(
+        "/api/theses/draft",
+        headers=_auth(USER_A),
+        json={
+            "title": "Public Copper Squeeze",
+            "market": "Commodities",
+            "core_thesis": "Concentrate tightness persists.",
+            "tickers": ["FCX"],
+        },
+    )
+    assert created.status_code == 200
+    slug = created.json()["slug"]
+    published = hosted_client.patch(
+        f"/api/theses/{slug}",
+        headers=_auth(USER_A),
+        json={"visibility": "public"},
+    )
+    assert published.status_code == 200
+
+    signed_out = hosted_client.get(f"/api/theses/{slug}/export-html")
+    assert signed_out.status_code == 200
+    assert "text/html" in signed_out.headers["content-type"]
+    assert "Public Copper Squeeze" in signed_out.text
+
+    other_user = hosted_client.get(f"/api/theses/{slug}/export-html", headers=_auth(USER_B))
+    assert other_user.status_code == 200
+    assert "Public Copper Squeeze" in other_user.text
+
+
 def test_empty_hosted_book_risk_returns_immediately(hosted_client: TestClient) -> None:
     hosted_client.get("/api/me", headers=_auth(USER_A))
     risk = hosted_client.get("/api/portfolio/risk", headers=_auth(USER_A))
@@ -178,4 +264,4 @@ def test_empty_hosted_book_risk_returns_immediately(hosted_client: TestClient) -
     payload = risk.json()
     assert payload["positions"] == []
     assert payload["cash_pct"] == 100.0
-    assert "No sized positions" in " ".join(payload["warnings"])
+    assert "No tickers" in " ".join(payload["warnings"])

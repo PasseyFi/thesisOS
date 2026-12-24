@@ -15,7 +15,7 @@ from backend.storage import (
 
 
 def _theses() -> list[Thesis]:
-    return [
+    rows = [
         Thesis.model_validate(
             {
                 "slug": "ai-power-bottleneck",
@@ -380,6 +380,7 @@ def _theses() -> list[Thesis]:
             }
         ),
     ]
+    return [thesis.model_copy(update={"visibility": "public"}) for thesis in rows]
 
 
 def _changelog_for(slug: str) -> list[ChangelogEntry]:

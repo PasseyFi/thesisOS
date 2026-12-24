@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { InboxClaim, SuggestedObservable, Thesis } from "../types";
+import { btnOutline, btnPrimary, field } from "../ui";
 
 interface MergeThesisModalProps {
   claim: InboxClaim;
@@ -65,15 +66,15 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
 
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/50 px-4 py-6">
-      <div className="max-h-[90vh] w-full max-w-5xl overflow-auto border border-line bg-surface p-5">
+      <div className="max-h-[90vh] w-full max-w-5xl overflow-auto rounded-xl border border-line bg-surface p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="serif text-2xl">Merge with running thesis</h3>
+            <h3 className="text-xl font-semibold tracking-tight">Merge with running thesis</h3>
             <p className="mt-1 text-sm text-muted">
               Choose a running thesis, then append tickers or entry/exit criteria. Core thesis text stays unchanged.
             </p>
           </div>
-          <button type="button" className="border border-line px-3 py-1.5 text-sm" onClick={onCancel}>
+          <button type="button" className={btnOutline} onClick={onCancel}>
             Cancel
           </button>
         </div>
@@ -83,7 +84,7 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
             <label className="block text-sm">
               Running thesis
               <select
-                className="mt-1 w-full border border-line bg-surface px-2 py-1"
+                className={`mt-1 ${field}`}
                 value={slug}
                 onChange={(event) => setSlug(event.target.value)}
               >
@@ -211,12 +212,12 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
         </div>
 
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" className="border border-line px-3 py-1.5 text-sm" onClick={onCancel}>
+          <button type="button" className={btnOutline} onClick={onCancel}>
             Cancel
           </button>
           <button
             type="button"
-            className="border border-slate bg-slate px-3 py-1.5 text-sm text-white disabled:opacity-50"
+            className={btnPrimary}
             disabled={busy || !selected}
             onClick={() => {
               if (!selected) return;

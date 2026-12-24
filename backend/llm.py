@@ -331,6 +331,7 @@ def complete_json(
 
     settings = effective_settings()
     last_error: Exception | None = None
+    prompt = user_prompt
     for _attempt in range(2):
         try:
             from litellm import completion
@@ -338,7 +339,7 @@ def complete_json(
             response = completion(
                 messages=[
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
+                    {"role": "user", "content": prompt},
                 ],
                 response_format={"type": "json_object"},
                 **_completion_kwargs(settings),
@@ -356,6 +357,11 @@ def complete_json(
             return LLMJsonResult(data, current_execution(latency_ms))
         except (json.JSONDecodeError, ValidationError, LLMError) as exc:
             last_error = exc
+            prompt = (
+                f"{user_prompt}\n\nThe previous JSON failed validation:\n{exc}\n"
+                "Return corrected JSON only. Nested fields such as key_facts, catalysts, "
+                "positions, and observables must be objects, not plain strings."
+            )
             continue
         except Exception as exc:  # noqa: BLE001 — live failures must surface to the UI
             latency_ms = int((time.perf_counter() - started) * 1000)

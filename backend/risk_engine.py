@@ -156,7 +156,10 @@ def _active_positions(theses: list[Thesis]) -> list[tuple[Thesis, object]]:
         if thesis.status not in OPEN_STATUSES:
             continue
         for position in thesis.positions:
-            if position.size_pct > 0:
+            if not position.ticker.strip():
+                continue
+            # Active theses appear on the book even before the CIO applies size.
+            if thesis.status == "active" or position.size_pct > 0:
                 rows.append((thesis, position))
     return rows
 
@@ -231,6 +234,7 @@ def compute_recommended_sizing(
     mode: SizingMode = "inverse_vol",
     max_gross_pct: float = 100.0,
     max_single_pos_pct: float = 25.0,
+    sides: np.ndarray | None = None,
 ) -> tuple[np.ndarray, float, bool]:
     """Return recommended signed weights, projected vol %, and capped flag."""
     target = max(target_vol_pct, 0.0) / 100.0
@@ -245,8 +249,9 @@ def compute_recommended_sizing(
         for index in range(n):
             sigma = float(vols[index]) if index < len(vols) else 0.0
             conviction = float(convictions[index]) if index < len(convictions) else 1.0
-            sign = -1.0 if current_signed[index] < 0 else 1.0
-            if current_signed[index] == 0:
+            if current_signed[index] < 0 or (sides is not None and float(sides[index]) < 0):
+                sign = -1.0
+            else:
                 sign = 1.0
             raw[index] = sign * (conviction / sigma) if sigma > 1e-8 else 0.0
 
@@ -299,7 +304,7 @@ def compute_portfolio_risk(
             mode=mode,
             max_gross_pct=max_gross_pct,
             max_single_pos_pct=max_single_pos_pct,
-            warnings=["No sized positions in the active book."],
+            warnings=["No tickers on the active book."],
         )
 
     if returns is None:
@@ -351,6 +356,14 @@ def compute_portfolio_risk(
         ],
         dtype=float,
     )
+    sides = np.array(
+        [
+            -1.0 if position.direction == "short" else 1.0
+            for _thesis, position, ticker, _w in position_rows_meta
+            if ticker in usable
+        ],
+        dtype=float,
+    )
 
     # Position-level covariance uses one row per holding; duplicate tickers share the same series.
     pos_tickers = [ticker for _t, _p, ticker, _w in position_rows_meta if ticker in usable]
@@ -372,6 +385,7 @@ def compute_portfolio_risk(
         mode=mode,
         max_gross_pct=max_gross_pct,
         max_single_pos_pct=max_single_pos_pct,
+        sides=sides,
     )
 
     rec_index = 0

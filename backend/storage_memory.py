@@ -9,6 +9,7 @@ from backend.config import SHOWCASE_HANDLE, SHOWCASE_USER_ID
 from backend.models import (
     AppSettings,
     ChangelogEntry,
+    ChatMessage,
     InboxClaim,
     Portfolio,
     Profile,
@@ -16,8 +17,15 @@ from backend.models import (
     RoutineRun,
     RoutinesFile,
     Thesis,
+    Workspace,
 )
-from backend.storage_file import StorageError, default_routines
+from backend.storage_file import (
+    DEFAULT_WORKSPACE_SLUG,
+    StorageError,
+    default_routines,
+    default_workspace,
+    unique_workspace_slug,
+)
 
 
 def _now() -> str:
@@ -35,6 +43,8 @@ class MemoryStorage:
         self.portfolios: dict[str, Portfolio] = {}
         self.settings: dict[str, AppSettings] = {}
         self.routines: dict[str, RoutinesFile] = {}
+        self.workspaces: dict[tuple[str, str], Workspace] = {}
+        self.workspace_messages: dict[tuple[str, str], list[ChatMessage]] = {}
 
     def ensure_layout(self) -> None:
         return None
@@ -58,6 +68,7 @@ class MemoryStorage:
             Portfolio(cash_pct=100.0, allocations=[], updated_at=_now()),
         )
         self.routines.setdefault(user_id, RoutinesFile(routines=default_routines(), history=[]))
+        self.ensure_default_workspace(user_id)
         return profile
 
     def load_profile(self, user_id: str) -> Profile:
@@ -86,6 +97,9 @@ class MemoryStorage:
 
     def thesis_exists(self, user_id: str, slug: str) -> bool:
         return (user_id, slug) in self.theses
+
+    def slug_taken(self, slug: str) -> bool:
+        return any(existing == slug for _owner, existing in self.theses)
 
     def thesis_workspace_ready(self, user_id: str, slug: str) -> bool:
         return self.thesis_exists(user_id, slug)
@@ -231,6 +245,49 @@ class MemoryStorage:
                 routines.append(routine)
         self.save_routines_file(user_id, RoutinesFile(routines=routines, history=history))
         return run
+
+    def ensure_default_workspace(self, user_id: str) -> Workspace:
+        existing = self.workspaces.get((user_id, DEFAULT_WORKSPACE_SLUG))
+        if existing is not None:
+            return existing
+        workspace = default_workspace(_now())
+        self.workspaces[(user_id, workspace.slug)] = workspace
+        self.workspace_messages.setdefault((user_id, workspace.slug), [])
+        return workspace
+
+    def list_workspaces(self, user_id: str) -> list[Workspace]:
+        self.ensure_profile(user_id)
+        rows = [workspace for (owner, _slug), workspace in self.workspaces.items() if owner == user_id]
+        rows.sort(key=lambda item: (not item.is_default, item.created_at, item.slug))
+        return rows
+
+    def load_workspace(self, user_id: str, slug: str) -> Workspace:
+        self.ensure_profile(user_id)
+        try:
+            return self.workspaces[(user_id, slug)]
+        except KeyError as exc:
+            raise StorageError(f"Missing workspace {slug}") from exc
+
+    def create_workspace(self, user_id: str, title: str) -> Workspace:
+        cleaned = title.strip()
+        if not cleaned:
+            raise StorageError("Workspace title cannot be empty")
+        self.ensure_profile(user_id)
+        slug = unique_workspace_slug(cleaned, lambda candidate: (user_id, candidate) in self.workspaces)
+        now = _now()
+        workspace = Workspace(slug=slug, title=cleaned[:80], created_at=now, updated_at=now, is_default=False)
+        self.workspaces[(user_id, slug)] = workspace
+        self.workspace_messages[(user_id, slug)] = []
+        return workspace
+
+    def load_workspace_messages(self, user_id: str, slug: str) -> list[ChatMessage]:
+        self.load_workspace(user_id, slug)
+        return list(self.workspace_messages.get((user_id, slug), []))
+
+    def save_workspace_messages(self, user_id: str, slug: str, messages: list[ChatMessage]) -> None:
+        workspace = self.load_workspace(user_id, slug)
+        self.workspace_messages[(user_id, slug)] = list(messages)
+        self.workspaces[(user_id, slug)] = workspace.model_copy(update={"updated_at": _now()})
 
     def snapshot(self) -> dict[str, object]:
         return deepcopy(

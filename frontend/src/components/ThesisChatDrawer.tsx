@@ -2,6 +2,7 @@ import { useState } from "react";
 import { chatThesis, saveChatInsight } from "../api";
 import { requireHostedSignIn } from "../session";
 import type { ChatMessage, ChatToolCall, Thesis } from "../types";
+import { btnOutline, btnPrimary, btnSm, textarea } from "../ui";
 
 interface ThesisChatDrawerProps {
   thesis: Thesis;
@@ -73,9 +74,9 @@ export function ThesisChatDrawer({ thesis, open, onClose, onInsightSaved }: Thes
         <header className="flex items-start justify-between border-b border-line px-4 py-3">
           <div>
             <p className="text-[11px] uppercase tracking-[0.16em] text-muted">Interrogate</p>
-            <h2 className="serif text-2xl">{thesis.title}</h2>
+            <h2 className="text-xl font-semibold tracking-tight">{thesis.title}</h2>
           </div>
-          <button type="button" className="border border-line px-2 py-1 text-xs" onClick={onClose}>
+          <button type="button" className={`${btnOutline} ${btnSm}`} onClick={onClose}>
             Close
           </button>
         </header>
@@ -84,7 +85,7 @@ export function ThesisChatDrawer({ thesis, open, onClose, onInsightSaved }: Thes
             <button
               key={chip}
               type="button"
-              className="border border-line px-2 py-1 text-left text-xs text-muted hover:bg-hover"
+              className={`${btnOutline} ${btnSm} h-auto py-1 text-left text-muted`}
               disabled={busy}
               onClick={() => void send(chip)}
             >
@@ -139,14 +140,14 @@ export function ThesisChatDrawer({ thesis, open, onClose, onInsightSaved }: Thes
           }}
         >
           <textarea
-            className="h-20 w-full border border-line bg-paper px-2 py-1 text-sm"
+            className={`h-20 ${textarea}`}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Compare TLT vs IEF duration"
           />
           <button
             type="submit"
-            className="mt-2 border border-slate bg-slate px-3 py-1.5 text-sm text-paper disabled:opacity-50"
+            className={`mt-2 ${btnPrimary}`}
             disabled={busy || !draft.trim()}
           >
             Send

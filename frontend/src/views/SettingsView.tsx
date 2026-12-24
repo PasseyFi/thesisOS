@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { getSettings, patchMe, saveSettings, testSettings } from "../api";
+import { getStoredRecord, updateAccountEmail, updateAccountPassword } from "../auth";
 import type { LLMProvider, McpServerConfig, MeResponse, SearchProvider, SettingsPublic } from "../types";
+import { btnDanger, btnOutline, btnSm, field } from "../ui";
 
 const PROVIDERS: { id: LLMProvider; label: string }[] = [
   { id: "openrouter", label: "OpenRouter" },
@@ -52,11 +54,18 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
   const [handle, setHandle] = useState(me?.user?.handle ?? "");
   const [portfolioPublic, setPortfolioPublic] = useState(Boolean(me?.user?.portfolio_public));
   const [copiedShare, setCopiedShare] = useState(false);
+  const [section, setSection] = useState<"profile" | "llm">(me?.hosted_mode ? "profile" : "llm");
+  const [email, setEmail] = useState(me?.email || getStoredRecord()?.email || "");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [nextPassword, setNextPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   useEffect(() => {
     setHandle(me?.user?.handle ?? "");
     setPortfolioPublic(Boolean(me?.user?.portfolio_public));
-  }, [me?.user?.handle, me?.user?.portfolio_public]);
+    setEmail(me?.email || getStoredRecord()?.email || "");
+  }, [me?.user?.handle, me?.user?.portfolio_public, me?.email]);
 
   useEffect(() => {
     getSettings()
@@ -142,11 +151,53 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
     setError(null);
     setNotice(null);
     try {
-      await patchMe({ handle, portfolio_public: portfolioPublic });
+      const saved = await patchMe({ handle: handle.trim().toLowerCase(), portfolio_public: portfolioPublic });
+      setHandle(saved.handle);
       setNotice("Sharing settings saved.");
       onProfileSaved?.();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Profile save failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveEmail() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await updateAccountEmail(email, emailPassword);
+      setEmailPassword("");
+      setNotice("Email updated.");
+      onProfileSaved?.();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Email update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function savePassword() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      if (nextPassword !== confirmPassword) {
+        throw new Error("New password and confirmation do not match.");
+      }
+      const accountEmail = email.trim() || me?.email || getStoredRecord()?.email || "";
+      if (!accountEmail) {
+        throw new Error("Account email is missing. Sign in again and retry.");
+      }
+      await updateAccountPassword(currentPassword, nextPassword, accountEmail);
+      setCurrentPassword("");
+      setNextPassword("");
+      setConfirmPassword("");
+      setNotice("Password updated.");
+      onProfileSaved?.();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Password update failed");
     } finally {
       setBusy(false);
     }
@@ -164,68 +215,190 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-6">
-      <h2 className="text-2xl">Settings</h2>
-      <p className="mt-2 text-sm text-muted">
-        Plug in your own provider key. Saving a key switches ThesisOS from Demo Mode to Live LLM Mode.
-      </p>
-
-      {me?.hosted_mode && me.user ? (
-        <div className="mt-6 space-y-4 border border-line bg-surface p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-lg">Profile & Sharing</h3>
-            <span className="mono border border-line px-2 py-0.5 text-xs text-muted">
-              {remaining} free starter runs left
-            </span>
-          </div>
-          <div className="h-1.5 w-full border border-line bg-paper">
-            <div
-              className="h-full bg-slate"
-              style={{ width: `${Math.min(100, ((me.free_runs_used || 0) / Math.max(1, me.free_runs_limit || 10)) * 100)}%` }}
-            />
-          </div>
-          <label className="block text-sm">
-            Handle
-            <input
-              className="mono mt-1 w-full border border-line bg-paper px-2 py-1.5"
-              value={handle}
-              onChange={(event) => setHandle(event.target.value)}
-            />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={portfolioPublic}
-              onChange={(event) => setPortfolioPublic(event.target.checked)}
-            />
-            Make Portfolio Public
-          </label>
-          {sharePath ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="mono text-sm">{sharePath}</span>
-              <button type="button" className="border border-line px-2 py-1 text-xs" onClick={() => void copyShareLink()}>
-                {copiedShare ? "Copied" : "Copy link"}
+    <div className="flex min-h-full">
+      <nav className="w-52 shrink-0 border-r border-line px-3 py-4" aria-label="Settings sections">
+        <p className="px-2 pb-2 text-[11px] font-medium text-muted">Settings</p>
+        <button
+          type="button"
+          className={`flex h-8 w-full items-center rounded-md px-2 text-left text-[13px] ${
+            section === "profile" ? "bg-hover font-medium text-ink" : "text-muted hover:bg-hover"
+          }`}
+          onClick={() => setSection("profile")}
+        >
+          Profile & sharing
+        </button>
+        <button
+          type="button"
+          className={`mt-0.5 flex h-8 w-full items-center rounded-md px-2 text-left text-[13px] ${
+            section === "llm" ? "bg-hover font-medium text-ink" : "text-muted hover:bg-hover"
+          }`}
+          onClick={() => setSection("llm")}
+        >
+          LLM
+        </button>
+      </nav>
+      <div className="min-w-0 flex-1 px-6 py-6">
+      {section === "profile" ? (
+        <>
+          <h2 className="text-2xl font-semibold tracking-tight">Profile & sharing</h2>
+          <p className="mt-1 text-sm text-muted">
+            Your public handle and whether other people can open the book.
+          </p>
+          {me?.hosted_mode && me.user ? (
+            <div className="mt-6 space-y-4 border border-line bg-surface p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg">Public profile</h3>
+                <span className="mono border border-line px-2 py-0.5 text-xs text-muted">
+                  {remaining} free starter runs left
+                </span>
+              </div>
+              <div className="h-1.5 w-full border border-line bg-paper">
+                <div
+                  className="h-full bg-slate"
+                  style={{ width: `${Math.min(100, ((me.free_runs_used || 0) / Math.max(1, me.free_runs_limit || 10)) * 100)}%` }}
+                />
+              </div>
+              <label className="block text-sm">
+                Handle
+                <input
+                  className={`mono mt-1 ${field}`}
+                  value={handle}
+                  autoComplete="off"
+                  onChange={(event) => setHandle(event.target.value.toLowerCase())}
+                />
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={portfolioPublic}
+                  onChange={(event) => setPortfolioPublic(event.target.checked)}
+                />
+                Make Portfolio Public
+              </label>
+              {sharePath ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="mono text-sm">{sharePath}</span>
+                  <button type="button" className={`${btnOutline} ${btnSm}`} onClick={() => void copyShareLink()}>
+                    {copiedShare ? "Copied" : "Copy link"}
+                  </button>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className={btnOutline}
+                disabled={busy}
+                onClick={() => {
+                  void saveProfile();
+                }}
+              >
+                Save sharing
               </button>
             </div>
           ) : null}
-          <button
-            type="button"
-            className="border border-line bg-paper px-3 py-1.5 text-sm disabled:opacity-50"
-            disabled={busy}
-            onClick={() => {
-              void saveProfile();
-            }}
-          >
-            Save sharing
-          </button>
-        </div>
-      ) : null}
-
-      <div className="mt-6 space-y-4 border border-line bg-surface p-4">
+          {me?.hosted_mode && me.user ? (
+            <>
+              <form
+                className="mt-4 space-y-4 border border-line bg-surface p-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveEmail();
+                }}
+              >
+                <h3 className="text-lg">Email</h3>
+                <label className="block text-sm">
+                  Email
+                  <input
+                    className={`mt-1 ${field}`}
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                  />
+                </label>
+                <label className="block text-sm">
+                  Current password
+                  <input
+                    className={`mt-1 ${field}`}
+                    type="password"
+                    autoComplete="current-password"
+                    value={emailPassword}
+                    onChange={(event) => setEmailPassword(event.target.value)}
+                  />
+                </label>
+                <button type="submit" className={btnOutline} disabled={busy}>
+                  Update email
+                </button>
+              </form>
+              <form
+                className="mt-4 space-y-4 border border-line bg-surface p-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void savePassword();
+                }}
+              >
+                <h3 className="text-lg">Password</h3>
+                <label className="block text-sm">
+                  Current password
+                  <input
+                    className={`mt-1 ${field}`}
+                    type="password"
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                  />
+                </label>
+                <label className="block text-sm">
+                  New password
+                  <input
+                    className={`mt-1 ${field}`}
+                    type="password"
+                    autoComplete="new-password"
+                    value={nextPassword}
+                    onChange={(event) => setNextPassword(event.target.value)}
+                  />
+                </label>
+                <label className="block text-sm">
+                  Confirm new password
+                  <input
+                    className={`mt-1 ${field}`}
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                  />
+                </label>
+                <button type="submit" className={btnOutline} disabled={busy}>
+                  Change password
+                </button>
+              </form>
+            </>
+          ) : null}
+          {me?.hosted_mode && me.user ? null : (
+            <p className="mt-6 text-sm text-muted">
+              {me?.hosted_mode
+                ? "Sign in to set a public handle and share the portfolio."
+                : "Local mode keeps the book on this machine. Hosted sharing is available after sign-in."}
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <h2 className="text-2xl font-semibold tracking-tight">LLM</h2>
+          <p className="mt-1 text-sm text-muted">
+            Plug in your own provider key. Saving a key switches ThesisOS from Demo Mode to Live LLM Mode.
+          </p>
+      <form
+        className="mt-6 space-y-4 border border-line bg-surface p-4"
+        autoComplete="off"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
         <label className="block text-sm">
           Provider
           <select
-            className="mt-1 w-full border border-line bg-paper px-2 py-1.5"
+            className={`mt-1 ${field}`}
             value={provider}
             onChange={(event) => applyProvider(event.target.value as LLMProvider)}
           >
@@ -240,8 +413,15 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
         <label className="block text-sm">
           API key
           <input
-            type="password"
-            className="mono mt-1 w-full border border-line bg-paper px-2 py-1.5"
+            type="text"
+            name="llm-api-key"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={`mono mt-1 ${field}`}
             value={apiKey}
             placeholder={provider === "ollama" ? "Optional for local Ollama" : "Paste provider API key"}
             onChange={(event) => setApiKey(event.target.value)}
@@ -251,7 +431,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
         <label className="block text-sm">
           Model preset
           <select
-            className="mono mt-1 w-full border border-line bg-paper px-2 py-1.5"
+            className={`mono mt-1 ${field}`}
             value={presets.includes(model) ? model : ""}
             onChange={(event) => {
               setModel(event.target.value);
@@ -270,7 +450,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
         <label className="block text-sm">
           Custom model
           <input
-            className="mono mt-1 w-full border border-line bg-paper px-2 py-1.5"
+            className={`mono mt-1 ${field}`}
             value={customModel}
             onChange={(event) => {
               setCustomModel(event.target.value);
@@ -282,7 +462,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
         <label className="block text-sm">
           Base URL
           <input
-            className="mono mt-1 w-full border border-line bg-paper px-2 py-1.5"
+            className={`mono mt-1 ${field}`}
             value={baseUrl}
             placeholder={provider === "ollama" ? "http://127.0.0.1:11434" : "Optional override"}
             onChange={(event) => setBaseUrl(event.target.value)}
@@ -292,7 +472,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
         <label className="block text-sm">
           Search provider
           <select
-            className="mt-1 w-full border border-line bg-paper px-2 py-1.5"
+            className={`mt-1 ${field}`}
             value={searchProvider}
             onChange={(event) => setSearchProvider(event.target.value as SearchProvider)}
           >
@@ -307,8 +487,15 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
         <label className="block text-sm">
           Search API key
           <input
-            type="password"
-            className="mono mt-1 w-full border border-line bg-paper px-2 py-1.5"
+            type="text"
+            name="search-api-key"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-1p-ignore="true"
+            data-lpignore="true"
+            className={`mono mt-1 ${field}`}
             value={searchKey}
             placeholder={searchProvider === "duckduckgo" ? "Not required for DuckDuckGo" : "Paste search API key"}
             onChange={(event) => setSearchKey(event.target.value)}
@@ -329,7 +516,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
               {mcpServers.map((server, index) => (
                 <div key={`${server.name}-${index}`} className="grid gap-2 border border-line p-2">
                   <input
-                    className="border border-line bg-paper px-2 py-1 text-sm"
+                    className={field}
                     value={server.name}
                     placeholder="Name"
                     onChange={(event) =>
@@ -341,7 +528,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
                     }
                   />
                   <input
-                    className="mono border border-line bg-paper px-2 py-1 text-sm"
+                    className={`mono ${field}`}
                     value={server.url_or_command}
                     placeholder="https://… or command"
                     onChange={(event) =>
@@ -368,7 +555,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
                   </label>
                   <button
                     type="button"
-                    className="justify-self-start border border-line px-2 py-0.5 text-xs text-crimson"
+                    className={`${btnDanger} ${btnSm} justify-self-start`}
                     onClick={() => setMcpServers((rows) => rows.filter((_, itemIndex) => itemIndex !== index))}
                   >
                     Remove
@@ -377,7 +564,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
               ))}
               <button
                 type="button"
-                className="border border-line px-2 py-1 text-xs"
+                className={`${btnOutline} ${btnSm}`}
                 onClick={() =>
                   setMcpServers((rows) => [...rows, { name: "", url_or_command: "", enabled: false }])
                 }
@@ -389,19 +576,12 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="border border-line bg-paper px-3 py-1.5 text-sm disabled:opacity-50"
-            disabled={busy}
-            onClick={() => {
-              void save();
-            }}
-          >
+          <button type="submit" className={btnOutline} disabled={busy}>
             Save
           </button>
           <button
             type="button"
-            className="border border-line px-3 py-1.5 text-sm disabled:opacity-50"
+            className={btnOutline}
             disabled={busy}
             onClick={() => {
               void testConnection();
@@ -410,10 +590,13 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
             Test Connection
           </button>
         </div>
-      </div>
+      </form>
+        </>
+      )}
 
       {error ? <p className="mt-3 text-sm text-crimson">{error}</p> : null}
       {notice ? <p className="mt-3 text-sm text-forest">{notice}</p> : null}
+      </div>
     </div>
   );
 }

@@ -50,14 +50,14 @@ export function ThesisChart({
         </p>
       </div>
       {history.error ? <p className="mb-2 text-xs text-amber">{history.error}</p> : null}
-      <div className="h-64 w-full border border-line bg-paper px-2 py-2">
+      <div className="h-64 w-full rounded-xl bg-paper px-2 py-2 ring-1 ring-ink/10">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={history.bars} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="var(--color-line)" vertical={false} />
-            <XAxis dataKey="date" tick={{ fontSize: 11, fontFamily: "JetBrains Mono" }} minTickGap={28} />
+            <XAxis dataKey="date" tick={{ fontSize: 11, fontFamily: "Geist Mono" }} minTickGap={28} />
             <YAxis
               domain={[domainMin, domainMax]}
-              tick={{ fontSize: 11, fontFamily: "JetBrains Mono" }}
+              tick={{ fontSize: 11, fontFamily: "Geist Mono" }}
               tickFormatter={(value: number) => value.toFixed(0)}
               width={48}
             />
@@ -66,7 +66,7 @@ export function ThesisChart({
                 background: "var(--color-surface)",
                 border: "1px solid var(--color-line)",
                 color: "var(--color-ink)",
-                fontFamily: "JetBrains Mono",
+                fontFamily: "Geist Mono",
                 fontSize: 12,
               }}
             />

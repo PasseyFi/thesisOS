@@ -255,6 +255,18 @@ export interface ThesisPatch {
   positions: Position[] | null;
   conviction: Conviction | null;
   visibility: ThesisVisibility | null;
+  status: "candidate" | "watching" | "active" | null;
+}
+
+export interface ThesisDraftRequest {
+  title: string;
+  market: string;
+  core_thesis: string;
+  contrarian_view: string;
+  tickers: string[];
+  timeframe: string;
+  theme_tags: string[];
+  stance: ThesisStance;
 }
 
 export interface CloseRequest {
@@ -614,6 +626,7 @@ export interface ProfileUpdate {
 export interface MeResponse {
   hosted_mode: boolean;
   user: Profile | null;
+  email: string;
   free_runs_used: number;
   free_runs_limit: number;
 }
@@ -638,4 +651,32 @@ export interface PublicThesisCard {
   updated_at: string;
   handle: string;
   display_name: string;
+}
+
+export interface Workspace {
+  slug: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  is_default: boolean;
+}
+
+export interface WorkspaceCreate {
+  title: string;
+}
+
+export interface WorkspaceDetail {
+  workspace: Workspace;
+  messages: ChatMessage[];
+}
+
+export interface WorkspaceChatRequest {
+  message: string;
+}
+
+export interface WorkspaceChatResponse {
+  messages: ChatMessage[];
+  reply: string;
+  mode: ExecutionMode;
+  model: string;
 }

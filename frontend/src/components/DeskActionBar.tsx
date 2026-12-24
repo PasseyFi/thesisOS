@@ -1,3 +1,5 @@
+import { btnDanger, btnOutline, btnPrimary } from "../ui";
+
 interface DeskActionBarProps {
   busy: boolean;
   closed: boolean;
@@ -5,6 +7,7 @@ interface DeskActionBarProps {
   status: string;
   buildStep: string | null;
   onBuildIcCase: () => void;
+  onActivate: () => void;
   onRiskCheck: () => void;
   onWatchtower: () => void;
   onExport: () => void;
@@ -18,54 +21,61 @@ export function DeskActionBar({
   status,
   buildStep,
   onBuildIcCase,
+  onActivate,
   onRiskCheck,
   onWatchtower,
   onExport,
   onClose,
 }: DeskActionBarProps) {
-  const buttonClass =
-    "border border-line bg-paper px-3 py-1.5 text-sm text-ink hover:border-slate disabled:cursor-not-allowed disabled:opacity-50";
-  const needsBuild = status === "candidate" || !icCaseBuilt;
-
-  if (needsBuild) {
-    return (
-      <div className="flex flex-col items-end gap-2">
-        <button
-          type="button"
-          className="border border-slate bg-slate px-3 py-1.5 text-sm text-paper disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={busy || closed}
-          onClick={onBuildIcCase}
-        >
-          {busy ? "Building IC Case…" : "Build IC Case"}
-        </button>
-        {busy && buildStep ? <p className="text-xs text-muted">{buildStep}</p> : null}
-      </div>
-    );
-  }
+  const buttonClass = btnOutline;
+  const watching = status === "candidate" || status === "watching";
+  const needsBuild = watching || !icCaseBuilt;
 
   return (
-    <div className="flex flex-wrap justify-end gap-2">
-      <button type="button" className={buttonClass} disabled={busy || closed} onClick={onRiskCheck}>
-        Risk/PM Check
-      </button>
-      <button type="button" className={buttonClass} disabled={busy || closed} onClick={onWatchtower}>
-        Run Watchtower
-      </button>
-      <button type="button" className={buttonClass} disabled={busy} onClick={onExport}>
-        Export Dossier (HTML)
-      </button>
-      <button type="button" className={buttonClass} disabled={busy || closed} onClick={onBuildIcCase}>
-        {busy ? "Rebuilding IC Case…" : "Rebuild IC Case"}
-      </button>
-      <button
-        type="button"
-        className="border border-crimson px-3 py-1.5 text-sm text-crimson disabled:cursor-not-allowed disabled:opacity-50"
-        disabled={busy || closed}
-        onClick={onClose}
-      >
-        Close
-      </button>
-      {busy && buildStep ? <p className="w-full text-right text-xs text-muted">{buildStep}</p> : null}
+    <div className="flex flex-col items-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
+        {watching ? (
+          <button type="button" className={btnPrimary} disabled={busy || closed} onClick={onActivate}>
+            Move to Active
+          </button>
+        ) : null}
+        {needsBuild ? (
+          <button
+            type="button"
+            className={watching ? btnOutline : btnPrimary}
+            disabled={busy || closed}
+            onClick={onBuildIcCase}
+          >
+            {busy && buildStep ? "Building investment case…" : "Build investment case"}
+          </button>
+        ) : (
+          <>
+            <button type="button" className={buttonClass} disabled={busy || closed} onClick={onRiskCheck}>
+              Risk/PM Check
+            </button>
+            <button type="button" className={buttonClass} disabled={busy || closed} onClick={onWatchtower}>
+              Run Watchtower
+            </button>
+            <button type="button" className={buttonClass} disabled={busy} onClick={onExport}>
+              View / Share
+            </button>
+            <button type="button" className={buttonClass} disabled={busy || closed} onClick={onBuildIcCase}>
+              {busy && buildStep ? "Rebuilding investment case…" : "Rebuild investment case"}
+            </button>
+            <button type="button" className={btnDanger} disabled={busy || closed} onClick={onClose}>
+              Close
+            </button>
+          </>
+        )}
+      </div>
+      {watching ? (
+        <p className="max-w-xs text-right text-xs text-muted">
+          Investment case is the research memo. Move to Active places the thesis on the book.
+        </p>
+      ) : needsBuild ? (
+        <p className="max-w-xs text-right text-xs text-muted">Investment case is the research memo.</p>
+      ) : null}
+      {busy && buildStep ? <p className="text-xs text-muted">{buildStep}</p> : null}
     </div>
   );
 }

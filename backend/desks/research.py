@@ -509,8 +509,11 @@ def build_ic_case(thesis: Thesis) -> Thesis:
         system_prompt=(
             "You are the Research Desk building a concise hedge-fund IC case. Return JSON matching "
             "IcExpressionDraft. Hard limits: core_thesis is at most 2 sentences and 55 words; "
-            "key_facts is 3-4 bullets of at most 22 words each with live numbers and URLs; "
-            "catalysts is at most 3 items, one short line each; Position.rationale is at most 15 words. "
+            "key_facts is 3-4 objects, never plain strings, each with claim (at most 22 words and live numbers), "
+            "source_title, and url; catalysts is at most 3 objects with date_or_window, event, and expected_impact; "
+            "positions is an array of objects with ticker, direction, role, and rationale; "
+            "expression_strategy is an object with structure, rationale, and hedge_rationale; "
+            "Position.rationale is at most 15 words. "
             "Default expression_strategy.structure to directional. Use long_short_pair or basket only when "
             "a hedge leg genuinely neutralizes a specific unintended risk, such as equity beta on a single-stock "
             "short or a DV01-matched curve trade. Never add a low-duration token hedge such as short SHY against "
@@ -583,7 +586,7 @@ def _svg_chart(series_list: list[ChartSeries], *, threshold: float | None = None
     low = min(values)
     high = max(values)
     span = high - low or 1.0
-    colors = ["#60a5fa", "#34d399", "#fbbf24", "#f87171", "#9aa3b2"]
+    colors = ["#171717", "#15803d", "#b45309", "#dc2626", "#737373"]
 
     def xy(index: int, count: int, value: float) -> tuple[float, float]:
         x = pad + (index / max(count - 1, 1)) * (width - pad * 2)
@@ -594,7 +597,7 @@ def _svg_chart(series_list: list[ChartSeries], *, threshold: float | None = None
     if threshold is not None:
         _, y = xy(0, 2, threshold)
         parts.append(
-            f"<line x1='{pad}' y1='{y:.1f}' x2='{width - pad}' y2='{y:.1f}' stroke='#fbbf24' stroke-dasharray='4 3' />"
+            f"<line class='threshold' x1='{pad}' y1='{y:.1f}' x2='{width - pad}' y2='{y:.1f}' stroke-dasharray='4 3' />"
         )
     for series_index, series in enumerate(series_list):
         if len(series.points) < 2:
@@ -604,9 +607,11 @@ def _svg_chart(series_list: list[ChartSeries], *, threshold: float | None = None
             for index, point in enumerate(series.points)
         )
         color = colors[series_index % len(colors)]
-        parts.append(f"<polyline fill='none' stroke='{color}' stroke-width='1.6' points='{coords}' />")
         parts.append(
-            f"<text x='{pad}' y='{14 + series_index * 12}' fill='{color}' font-size='11'>{html.escape(series.label)}</text>"
+            f"<polyline class='series series-{series_index % 5}' fill='none' stroke='{color}' stroke-width='1.6' points='{coords}' />"
+        )
+        parts.append(
+            f"<text class='series series-{series_index % 5}' x='{pad}' y='{14 + series_index * 12}' fill='{color}' font-size='11'>{html.escape(series.label)}</text>"
         )
     parts.append("</svg>")
     return "".join(parts)
@@ -623,8 +628,8 @@ def _range_bar(low: float | None, high: float | None, price: float | None) -> st
         return "<span class='meta'>—</span>"
     pct = max(0.0, min(100.0, ((price - low) / (high - low)) * 100.0))
     return (
-        "<div style='position:relative;height:6px;width:120px;background:#232732'>"
-        f"<span style='position:absolute;left:{pct:.1f}%;top:-3px;width:2px;height:12px;background:#f4f5f7'></span>"
+        "<div class='range-track'>"
+        f"<span class='range-mark' style='left:{pct:.1f}%'></span>"
         "</div>"
         f"<div class='meta mono'>{low:.2f} — {price:.2f} — {high:.2f}</div>"
     )
@@ -761,30 +766,136 @@ def render_dossier_html(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{esc(thesis.title)} — Public Dossier</title>
+  <script>
+    try {{
+      if (localStorage.getItem("thesisos-theme") === "dark") {{
+        document.documentElement.classList.add("dark");
+      }}
+    }} catch (err) {{}}
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <style>
-    body {{ margin: 0; background: #0b0c0f; color: #f4f5f7; font-family: "Plus Jakarta Sans", sans-serif; }}
+    :root {{
+      --paper: #fafafa;
+      --surface: #ffffff;
+      --hover: #f4f4f5;
+      --ink: #0a0a0a;
+      --muted: #737373;
+      --line: #e5e5e5;
+      --forest: #15803d;
+      --amber: #b45309;
+      --crimson: #dc2626;
+    }}
+    html.dark {{
+      --paper: #171717;
+      --surface: #0a0a0a;
+      --hover: #262626;
+      --ink: #fafafa;
+      --muted: #a3a3a3;
+      --line: #2a2a2a;
+      --forest: #4ade80;
+      --amber: #fbbf24;
+      --crimson: #f87171;
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Geist", "Plus Jakarta Sans", Inter, sans-serif;
+      font-feature-settings: "ss01" on, "cv11" on;
+    }}
+    .shell {{
+      max-width: 64rem;
+      margin: 8px auto;
+      min-height: calc(100vh - 16px);
+      overflow: hidden;
+      border-radius: 12px;
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+    }}
+    header {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--line);
+      padding: 12px 24px;
+    }}
+    .theme-toggle {{
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px;
+      cursor: pointer;
+    }}
+    .theme-toggle:hover {{ background: var(--hover); color: var(--ink); }}
     main {{ max-width: 56rem; margin: 0 auto; padding: 32px 24px 64px; }}
-    h1, h2 {{ font-family: "Instrument Serif", Georgia, serif; font-weight: 400; }}
-    h1 {{ font-size: 40px; margin: 0 0 8px; }}
-    h2 {{ font-size: 24px; margin: 28px 0 8px; }}
-    h3 {{ font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #9aa3b2; }}
-    .meta {{ color: #9aa3b2; font-size: 13px; }}
-    .mono {{ font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }}
-    .metrics {{ display: flex; gap: 24px; flex-wrap: wrap; margin-top: 16px; }}
-    section {{ background: #12141a; border: 1px solid #232732; padding: 16px; margin-top: 16px; }}
+    h1, h2, h3 {{ font-family: inherit; font-weight: 600; letter-spacing: -0.02em; }}
+    h1 {{ font-size: 24px; margin: 4px 0 8px; }}
+    h2 {{ font-size: 24px; margin: 0 0 8px; }}
+    h3 {{ font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 500; }}
+    p {{ line-height: 1.6; }}
+    .meta {{ color: var(--muted); font-size: 13px; }}
+    .kicker {{ color: var(--muted); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; }}
+    .mono {{ font-family: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }}
+    .metrics {{
+      display: grid;
+      gap: 12px;
+      margin-top: 16px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface);
+      padding: 16px;
+    }}
+    @media (min-width: 640px) {{ .metrics {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }} }}
+    section {{
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 16px;
+    }}
     table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
-    th, td {{ border-top: 1px solid #232732; text-align: left; padding: 6px 8px; vertical-align: top; }}
-    a {{ color: #60a5fa; }}
+    th, td {{ border-top: 1px solid var(--line); text-align: left; padding: 8px; vertical-align: top; }}
+    th {{ color: var(--muted); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 500; }}
+    a {{ color: var(--ink); }}
+    ul {{ padding-left: 18px; }}
+    li {{ margin: 8px 0; }}
+    .range-track {{ position: relative; height: 6px; width: 120px; background: var(--line); border-radius: 999px; }}
+    .range-mark {{ position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink); }}
+    .threshold {{ stroke: var(--amber); }}
+    html.dark polyline.series-0 {{ stroke: #fafafa; }}
+    html.dark polyline.series-1 {{ stroke: #4ade80; }}
+    html.dark polyline.series-2 {{ stroke: #fbbf24; }}
+    html.dark polyline.series-3 {{ stroke: #f87171; }}
+    html.dark polyline.series-4 {{ stroke: #a3a3a3; }}
+    html.dark text.series-0 {{ fill: #fafafa; }}
+    html.dark text.series-1 {{ fill: #4ade80; }}
+    html.dark text.series-2 {{ fill: #fbbf24; }}
+    html.dark text.series-3 {{ fill: #f87171; }}
+    html.dark text.series-4 {{ fill: #a3a3a3; }}
   </style>
 </head>
 <body>
+  <div class="shell">
+  <header>
+    <p class="kicker">ThesisOS · Public Dossier</p>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Dark theme">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+      </svg>
+    </button>
+  </header>
   <main>
-    <p class="meta">ThesisOS · Public Dossier</p>
-    <p class="meta">{esc(thesis.market)} · {esc(thesis.stance)} · {esc(thesis.timeframe)}</p>
+    <p class="kicker">{esc(thesis.market)}</p>
     <h1>{esc(thesis.title)}</h1>
+    <p class="meta">{esc(thesis.stance)} · {esc(thesis.timeframe)}</p>
     {forked}
     <div class="metrics">
       <p class="meta">Tickers<br /><span class="mono">{esc(tickers)}</span></p>
@@ -831,6 +942,27 @@ def render_dossier_html(
       <ul>{log_items}</ul>
     </section>
   </main>
+  </div>
+  <script>
+    (function () {{
+      var button = document.getElementById("theme-toggle");
+      var moon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+      var sun = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>';
+      function sync() {{
+        var dark = document.documentElement.classList.contains("dark");
+        button.innerHTML = dark ? sun : moon;
+        button.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+        button.setAttribute("title", dark ? "Light theme" : "Dark theme");
+      }}
+      button.addEventListener("click", function () {{
+        var dark = !document.documentElement.classList.contains("dark");
+        document.documentElement.classList.toggle("dark", dark);
+        try {{ localStorage.setItem("thesisos-theme", dark ? "dark" : "light"); }} catch (err) {{}}
+        sync();
+      }});
+      sync();
+    }})();
+  </script>
 </body>
 </html>
 """

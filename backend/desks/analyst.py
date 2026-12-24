@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import uuid
 from datetime import datetime, timezone
 
 from backend.llm import complete_json
@@ -25,6 +26,7 @@ from backend.models import (
     SourceMeta,
     SourceRef,
     Thesis,
+    ThesisDraftRequest,
     coerce_suggested_observables,
     normalize_theme_tags,
 )
@@ -36,7 +38,7 @@ from backend.storage import (
     save_inbox_claim,
     save_source_text,
     save_thesis,
-    thesis_exists,
+    slug_taken,
     thesis_workspace_ready,
 )
 
@@ -95,12 +97,13 @@ def _slugify(title: str) -> str:
 
 
 def _unique_slug(base: str) -> str:
-    slug = base
-    suffix = 2
-    while thesis_exists(slug):
-        slug = f"{base}-{suffix}"
-        suffix += 1
-    return slug
+    """Allocate a globally unique slug so two users can share the same title."""
+    stem = (base or "candidate-thesis")[:63].strip("-") or "candidate-thesis"
+    for _attempt in range(12):
+        slug = f"{stem}-{uuid.uuid4().hex[:8]}"
+        if not slug_taken(slug):
+            return slug
+    raise RuntimeError("Could not allocate a unique thesis slug")
 
 
 def _infer_theme_tags(market: str, text: str, tickers: list[str]) -> list[str]:
@@ -466,7 +469,8 @@ def create_thesis_from_claim(claim_id: str) -> Thesis:
         theme_tags=claim.theme_tags
         or _infer_theme_tags(claim.market, f"{claim.title} {claim.core_thesis}", claim.tickers)
         or ["candidate"],
-        status="candidate",
+        status="watching",
+        visibility="private",
         stance="bull",
         timeframe=claim.timeframe,
         core_thesis=claim.core_thesis,
@@ -492,6 +496,53 @@ def create_thesis_from_claim(claim_id: str) -> Thesis:
     if not _workspace_ready(slug):
         raise RuntimeError(f"Thesis workspace {slug} was not created completely")
     save_inbox_claim(claim.model_copy(update={"triage_status": "approved"}))
+    return thesis
+
+
+def create_personal_thesis(payload: ThesisDraftRequest) -> Thesis:
+    """Create a private watching thesis written by the CIO."""
+    title = payload.title.strip()
+    core = payload.core_thesis.strip()
+    if not title:
+        raise ValueError("Title is required")
+    if not core:
+        raise ValueError("Core thesis is required")
+    now = _now()
+    slug = _unique_slug(_slugify(title))
+    tickers = [ticker.strip().upper() for ticker in payload.tickers if ticker.strip()]
+    thesis = Thesis(
+        slug=slug,
+        title=title,
+        market=payload.market.strip() or "General",
+        theme_tags=payload.theme_tags
+        or _infer_theme_tags(payload.market, f"{title} {core}", tickers)
+        or ["personal"],
+        status="watching",
+        visibility="private",
+        stance=payload.stance,
+        timeframe=payload.timeframe.strip() or "6-12 months",
+        core_thesis=core,
+        contrarian_view=payload.contrarian_view.strip()
+        or "The catalyst may slip, or the market may already discount the base case.",
+        positions=[Position(ticker=ticker, role="personal expression") for ticker in tickers],
+        observables=[],
+        sources=[],
+        created_at=now,
+        updated_at=now,
+    )
+    ensure_thesis_workspace(slug)
+    save_thesis(thesis)
+    append_changelog(
+        slug,
+        ChangelogEntry(
+            ts=now,
+            actor="cio",
+            action="created_personal",
+            summary=f"CIO wrote personal thesis {slug}.",
+        ),
+    )
+    if not _workspace_ready(slug):
+        raise RuntimeError(f"Thesis workspace {slug} was not created completely")
     return thesis
 
 

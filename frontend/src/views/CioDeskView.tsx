@@ -18,6 +18,7 @@ import { RunBadge } from "../components/RunBadge";
 import { ThesisChatDrawer } from "../components/ThesisChatDrawer";
 import { VisualBrief } from "../components/VisualBrief";
 import { requireHostedSignIn } from "../session";
+import { btnDanger, btnOutline, btnPrimary, btnSm, field, textarea } from "../ui";
 import type {
   ChangelogEntry,
   CloseStatus,
@@ -46,10 +47,11 @@ function isOpen(thesis: Thesis): boolean {
 interface CioDeskViewProps {
   focusSlug?: string | null;
   onSelectSlug?: (slug: string) => void;
+  onBack?: () => void;
   onAddThesis?: () => void;
 }
 
-export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: CioDeskViewProps) {
+export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesis }: CioDeskViewProps) {
   const [theses, setTheses] = useState<Thesis[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("active");
@@ -99,11 +101,8 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
   }, [focusSlug, theses]);
 
   useEffect(() => {
-    if (visible.length === 0) return;
-    if (!selectedSlug || !visible.some((thesis) => thesis.slug === selectedSlug)) {
-      setSelectedSlug(visible[0].slug);
-    }
-  }, [visible, selectedSlug]);
+    setSelectedSlug(focusSlug);
+  }, [focusSlug]);
 
   async function refreshBook(preferSlug?: string) {
     const nextTheses = await getTheses();
@@ -114,7 +113,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
         ? preferSlug
         : selectedSlug && open.some((thesis) => thesis.slug === selectedSlug)
           ? selectedSlug
-          : (open[0]?.slug ?? null);
+          : null;
     setSelectedSlug(nextSlug);
   }
 
@@ -242,88 +241,121 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
     setCloseNote("");
   }
 
+  if (!focusSlug) {
+    return (
+      <div className="px-6 py-6">
+        {error ? <p className="mb-3 text-sm text-crimson">{error}</p> : null}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight">Theses</h2>
+            <p className="mt-1 text-sm text-muted">Open a thesis to work the dossier. View / Share opens the HTML memo.</p>
+          </div>
+          {onAddThesis ? (
+            <button type="button" className={btnPrimary} onClick={onAddThesis}>
+              Add new thesis
+            </button>
+          ) : null}
+        </div>
+        <div className="mt-5 inline-flex rounded-lg bg-hover p-1">
+          {(
+            [
+              ["active", "Active"],
+              ["watching", "Watching"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`h-8 rounded-md px-3 text-sm ${filter === value ? "bg-surface text-ink shadow-xs" : "text-muted"}`}
+              onClick={() => setFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-5 space-y-3">
+          {!bookLoaded ? <p className="text-sm text-muted">Loading theses…</p> : null}
+          {bookLoaded && visible.length === 0 ? (
+            <p className="text-sm text-muted">
+              {theses.filter(isOpen).length === 0 ? "No thesis is running." : "No theses in this filter."}
+            </p>
+          ) : null}
+          {visible.map((thesis) => (
+            <article key={thesis.slug} className="rounded-xl border border-line bg-surface p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.16em] text-muted">{thesis.market}</p>
+                  <button
+                    type="button"
+                    className="mt-1 text-left text-lg font-semibold tracking-tight hover:underline"
+                    onClick={() => onSelectSlug?.(thesis.slug)}
+                  >
+                    {thesis.title}
+                  </button>
+                  <p className="mt-1 text-xs text-muted">
+                    <span className="mono">{thesis.status}</span>
+                    {" · "}
+                    {thesis.visibility === "private" ? "Private" : "Public"}
+                  </p>
+                  {needsReview(thesis) ? <p className="mt-1 text-xs text-amber">Needs review</p> : null}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={btnOutline} onClick={() => onSelectSlug?.(thesis.slug)}>
+                    Open
+                  </button>
+                  <button
+                    type="button"
+                    className={btnOutline}
+                    onClick={() => window.open(exportDossierUrl(thesis.slug), "_blank", "noopener,noreferrer")}
+                  >
+                    View / Share
+                  </button>
+                  {thesis.status === "watching" || thesis.status === "candidate" ? (
+                    <button
+                      type="button"
+                      className={btnPrimary}
+                      disabled={busy}
+                      onClick={() => {
+                        if (!requireHostedSignIn()) return;
+                        setBusy(true);
+                        void patchThesis(thesis.slug, { status: "active" })
+                          .then(() => refreshBook())
+                          .catch((err: unknown) => {
+                            setError(err instanceof Error ? err.message : "Could not move thesis to active");
+                          })
+                          .finally(() => setBusy(false));
+                      }}
+                    >
+                      Move to Active
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <p className="mt-3 text-sm text-muted">{thesis.core_thesis}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       {error ? <p className="border-b border-crimson px-6 py-2 text-sm text-crimson">{error}</p> : null}
-      <div className="grid min-h-[70vh] grid-cols-1 lg:grid-cols-[280px_1fr]">
-        <aside className="border-r border-line bg-surface">
-          <div className="flex border-b border-line">
-            {(
-              [
-                ["active", "Active"],
-                ["watching", "Watching"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={`flex-1 px-2 py-2 text-xs ${filter === value ? "bg-paper text-ink" : "text-muted"}`}
-                onClick={() => setFilter(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <ul>
-            {visible.map((thesis) => (
-              <li key={thesis.slug}>
-                <button
-                  type="button"
-                  className={`w-full border-b border-line px-4 py-3 text-left ${
-                    thesis.slug === selectedSlug ? "bg-paper" : "bg-surface"
-                  }`}
-                  onClick={() => {
-                    setSelectedSlug(thesis.slug);
-                    onSelectSlug?.(thesis.slug);
-                  }}
-                >
-                  <p className="serif text-base leading-5">{thesis.title}</p>
-                  <p className="mt-1 text-xs text-muted">
-                    {thesis.market} · <span className="mono">{thesis.status}</span>
-                  </p>
-                  {needsReview(thesis) ? (
-                    <p className="mt-1 text-xs text-amber">Needs review</p>
-                  ) : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {!bookLoaded ? (
-            <p className="px-4 py-6 text-sm text-muted">Loading theses…</p>
-          ) : null}
-          {bookLoaded && visible.length === 0 ? (
-            <div className="px-4 py-6">
-              <p className="text-sm text-muted">
-                {theses.filter(isOpen).length === 0 ? "No thesis is running." : "No theses in this filter."}
-              </p>
-              {theses.filter(isOpen).length === 0 && onAddThesis ? (
-                <button
-                  type="button"
-                  className="mt-3 border border-slate bg-slate px-3 py-1.5 text-sm text-paper"
-                  onClick={onAddThesis}
-                >
-                  Add new thesis
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </aside>
-
-        <section className="px-6 py-5">
+      <div className="px-6 py-5">
           {!selected ? (
             <p className="text-sm text-muted">
-              {!bookLoaded
-                ? "Loading theses…"
-                : theses.filter(isOpen).length === 0
-                  ? "No thesis is running. Add a thesis to open a workspace."
-                  : "Select a thesis to open the workspace dossier."}
+              {!bookLoaded ? "Loading thesis…" : "This thesis is not on the open book."}
             </p>
           ) : (
             <div className="space-y-6">
+              <button type="button" className={btnOutline} onClick={() => onBack?.()}>
+                Back to list
+              </button>
               <header className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-xs uppercase tracking-[0.16em] text-muted">{selected.market}</p>
-                  <h2 className="serif text-4xl">{selected.title}</h2>
+                  <h2 className="text-2xl font-semibold tracking-tight">{selected.title}</h2>
                   <p className="mt-1 text-sm text-muted">
                     {selected.stance} · {selected.timeframe} ·{" "}
                     <span className="mono">{selected.status}</span>
@@ -337,16 +369,16 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button
                       type="button"
-                      className="border border-line px-2 py-1 text-xs hover:bg-hover"
+                      className={`${btnOutline} ${btnSm}`}
                       onClick={() => {
-                        window.open(`/t/${selected.slug}`, "_blank", "noopener,noreferrer");
+                        window.open(exportDossierUrl(selected.slug), "_blank", "noopener,noreferrer");
                       }}
                     >
-                      Public Dossier
+                      View / Share
                     </button>
                     <button
                       type="button"
-                      className="border border-line px-2 py-1 text-xs hover:bg-hover"
+                      className={`${btnOutline} ${btnSm}`}
                       disabled={busy}
                       onClick={() => {
                         void savePatch({
@@ -371,14 +403,14 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                     {editingTags ? (
                       <>
                         <input
-                          className="min-w-[16rem] border border-line bg-paper px-2 py-1 text-sm"
+                          className={`min-w-[16rem] ${field}`}
                           value={tagsDraft}
                           onChange={(event) => setTagsDraft(event.target.value)}
                           placeholder="ai-capex, uranium, us-rates"
                         />
                         <button
                           type="button"
-                          className="border border-line px-2 py-1 text-xs"
+                          className={`${btnOutline} ${btnSm}`}
                           disabled={busy}
                           onClick={() => {
                             void savePatch({
@@ -395,7 +427,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                         </button>
                         <button
                           type="button"
-                          className="border border-line px-2 py-1 text-xs"
+                          className={`${btnOutline} ${btnSm}`}
                           onClick={() => setEditingTags(false)}
                         >
                           Cancel
@@ -426,6 +458,9 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                   icCaseBuilt={Boolean(selected.ic_case_built)}
                   status={selected.status}
                   buildStep={buildStep}
+                  onActivate={() => {
+                    void savePatch({ status: "active" });
+                  }}
                   onBuildIcCase={() => {
                     void runBuildIcCase();
                   }}
@@ -450,11 +485,11 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
 
               {closeOpen ? (
                 <div className="border border-line bg-surface p-4">
-                  <h3 className="serif text-xl">Close thesis</h3>
+                  <h3 className="text-base font-semibold tracking-tight">Close thesis</h3>
                   <label className="mt-3 block text-sm">
                     Exit status
                     <select
-                      className="mt-1 w-full border border-line bg-paper px-2 py-1"
+                      className={`mt-1 ${field}`}
                       value={closeStatus}
                       onChange={(event) => setCloseStatus(event.target.value as CloseStatus)}
                     >
@@ -466,7 +501,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                   <label className="mt-3 block text-sm">
                     Post-mortem note
                     <textarea
-                      className="mt-1 h-24 w-full border border-line bg-paper px-2 py-1"
+                      className={`mt-1 h-24 ${textarea}`}
                       value={closeNote}
                       onChange={(event) => setCloseNote(event.target.value)}
                     />
@@ -474,7 +509,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                   <div className="mt-3 flex gap-2">
                     <button
                       type="button"
-                      className="border border-crimson px-3 py-1.5 text-sm text-crimson"
+                      className={btnDanger}
                       disabled={busy}
                       onClick={() => {
                         void confirmClose();
@@ -484,7 +519,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                     </button>
                     <button
                       type="button"
-                      className="border border-line px-3 py-1.5 text-sm"
+                      className={btnOutline}
                       onClick={() => setCloseOpen(false)}
                     >
                       Cancel
@@ -495,7 +530,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
 
               <div className="border border-line bg-surface p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xl">Core thesis</h3>
+                  <h3 className="text-base font-semibold tracking-tight">Core thesis</h3>
                   {editingCore ? null : (
                     <button
                       type="button"
@@ -512,14 +547,14 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                 {editingCore ? (
                   <div className="mt-2">
                     <textarea
-                      className="h-24 w-full border border-line bg-paper px-2 py-1 text-sm leading-6"
+                      className={`h-24 ${textarea}`}
                       value={coreDraft}
                       onChange={(event) => setCoreDraft(event.target.value)}
                     />
                     <div className="mt-2 flex gap-2">
                       <button
                         type="button"
-                        className="border border-line px-2 py-1 text-xs"
+                        className={`${btnOutline} ${btnSm}`}
                         disabled={busy}
                         onClick={() => {
                           void savePatch({ core_thesis: coreDraft }).then((ok) => {
@@ -531,7 +566,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                       </button>
                       <button
                         type="button"
-                        className="border border-line px-2 py-1 text-xs"
+                        className={`${btnOutline} ${btnSm}`}
                         onClick={() => setEditingCore(false)}
                       >
                         Cancel
@@ -544,7 +579,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
               </div>
 
               <div className="border border-line bg-surface p-4">
-                <h3 className="text-xl">Visual brief</h3>
+                <h3 className="text-base font-semibold tracking-tight">Visual brief</h3>
                 <div className="mt-3">
                   <VisualBrief charts={charts} loading={chartsLoading} />
                 </div>
@@ -552,7 +587,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
 
               {(selected.key_facts ?? []).length > 0 ? (
                 <div className="border border-line bg-surface p-4">
-                  <h3 className="text-xl">Key facts</h3>
+                  <h3 className="text-base font-semibold tracking-tight">Key facts</h3>
                   <ul className="mt-2 space-y-1.5">
                     {(selected.key_facts ?? []).map((fact, index) => (
                       <li key={`${fact.source_title}-${index}`} className="text-sm leading-5">
@@ -571,7 +606,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
               ) : null}
 
               <div className="border border-line bg-surface p-4">
-                <h3 className="text-xl">Bear case</h3>
+                <h3 className="text-base font-semibold tracking-tight">Bear case</h3>
                 {selected.pre_mortem ? <p className="mt-2 text-sm leading-5">{selected.pre_mortem}</p> : null}
                 <ul className="mt-2 list-disc space-y-1 pl-5">
                   {selected.contrarian_view
@@ -591,7 +626,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
 
               {(selected.catalysts ?? []).length > 0 ? (
                 <div className="border border-line bg-surface p-4">
-                  <h3 className="text-xl">Catalyst calendar</h3>
+                  <h3 className="text-base font-semibold tracking-tight">Catalyst calendar</h3>
                   <ul className="mt-2 divide-y divide-line border border-line">
                     {(selected.catalysts ?? []).map((item, index) => (
                       <li key={`${item.event}-${index}`} className="px-3 py-1.5">
@@ -608,7 +643,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
 
               <div>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="text-xl">Observables</h3>
+                  <h3 className="text-base font-semibold tracking-tight">Observables</h3>
                   {editingObservables ? null : (
                     <button
                       type="button"
@@ -647,7 +682,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                     </ul>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <select
-                        className="border border-line bg-paper px-2 py-1 text-sm"
+                        className={field}
                         value={newObservableKind}
                         onChange={(event) => setNewObservableKind(event.target.value as ObservableKind)}
                       >
@@ -656,14 +691,14 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                         <option value="confirmation">confirmation</option>
                       </select>
                       <input
-                        className="min-w-[16rem] flex-1 border border-line bg-paper px-2 py-1 text-sm"
+                        className={`min-w-[16rem] flex-1 ${field}`}
                         value={newObservableText}
                         onChange={(event) => setNewObservableText(event.target.value)}
                         placeholder="Add an observable"
                       />
                       <button
                         type="button"
-                        className="border border-line px-2 py-1 text-xs"
+                        className={`${btnOutline} ${btnSm}`}
                         onClick={() => {
                           const description = newObservableText.trim();
                           if (!description) return;
@@ -693,7 +728,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                     <div className="mt-3 flex gap-2">
                       <button
                         type="button"
-                        className="border border-line px-2 py-1 text-xs"
+                        className={`${btnOutline} ${btnSm}`}
                         disabled={busy}
                         onClick={() => {
                           void savePatch({ observables: observableDraft }).then((ok) => {
@@ -705,7 +740,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                       </button>
                       <button
                         type="button"
-                        className="border border-line px-2 py-1 text-xs"
+                        className={`${btnOutline} ${btnSm}`}
                         onClick={() => setEditingObservables(false)}
                       >
                         Cancel
@@ -720,7 +755,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
               {selected.expression_strategy ? (
                 <div className="border border-line bg-surface p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-xl">Expression</h3>
+                    <h3 className="text-base font-semibold tracking-tight">Expression</h3>
                     <span className="border border-line px-2 py-0.5 text-[11px] uppercase tracking-wide text-muted">
                       {selected.expression_strategy.structure.replaceAll("_", " ")}
                     </span>
@@ -734,7 +769,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
 
               <div>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="text-xl">Portfolio expression</h3>
+                  <h3 className="text-base font-semibold tracking-tight">Portfolio expression</h3>
                   {editingTickers ? null : (
                     <button
                       type="button"
@@ -801,13 +836,13 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                   <div className="mt-3 border border-line bg-surface p-3">
                     <div className="flex flex-wrap gap-2">
                       <input
-                        className="mono w-24 border border-line bg-paper px-2 py-1 text-sm"
+                        className={`mono w-24 ${field}`}
                         value={newTicker}
                         onChange={(event) => setNewTicker(event.target.value.toUpperCase())}
                         placeholder="TICKER"
                       />
                       <select
-                        className="border border-line bg-paper px-2 py-1 text-sm"
+                        className={field}
                         value={newTickerSide}
                         onChange={(event) => setNewTickerSide(event.target.value as Direction)}
                       >
@@ -815,14 +850,14 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                         <option value="short">short</option>
                       </select>
                       <input
-                        className="min-w-[12rem] flex-1 border border-line bg-paper px-2 py-1 text-sm"
+                        className={`min-w-[12rem] flex-1 ${field}`}
                         value={newTickerRole}
                         onChange={(event) => setNewTickerRole(event.target.value)}
                         placeholder="Role"
                       />
                       <button
                         type="button"
-                        className="border border-line px-2 py-1 text-xs"
+                        className={`${btnOutline} ${btnSm}`}
                         onClick={() => {
                           const ticker = newTicker.trim().toUpperCase();
                           if (!ticker) return;
@@ -853,7 +888,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                     <div className="mt-3 flex gap-2">
                       <button
                         type="button"
-                        className="border border-line px-2 py-1 text-xs"
+                        className={`${btnOutline} ${btnSm}`}
                         disabled={busy}
                         onClick={() => {
                           void savePatch({ positions: tickerDraft }).then((ok) => {
@@ -865,7 +900,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
                       </button>
                       <button
                         type="button"
-                        className="border border-line px-2 py-1 text-xs"
+                        className={`${btnOutline} ${btnSm}`}
                         onClick={() => setEditingTickers(false)}
                       >
                         Cancel
@@ -915,7 +950,6 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onAddThesis }: Cio
               </div>
             </div>
           )}
-        </section>
       </div>
       {selected ? (
         <ThesisChatDrawer

@@ -27,8 +27,8 @@ export function ClosedLedgerView() {
 
   return (
     <div className="px-6 py-6">
-      <h2 className="serif text-4xl">Closed Ledger</h2>
-      <p className="mt-2 text-sm text-muted">Validated, invalidated, and closed theses with the exit trigger and post-mortem.</p>
+      <h2 className="text-2xl font-semibold tracking-tight">Closed Ledger</h2>
+      <p className="mt-1 text-sm text-muted">Validated, invalidated, and closed theses with the exit trigger and post-mortem.</p>
       {error ? <p className="mt-3 text-sm text-crimson">{error}</p> : null}
       <div className="mt-5 overflow-x-auto border border-line">
         <table className="w-full text-left text-sm">

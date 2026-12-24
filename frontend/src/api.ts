@@ -26,6 +26,7 @@ import type {
   SizeRequest,
   Thesis,
   ThesisCharts,
+  ThesisDraftRequest,
   ThesisPatch,
   WatchtowerReport,
   PublicThesisDossier,
@@ -37,6 +38,11 @@ import type {
   Profile,
   ProfileUpdate,
   PublicPortfolioPage,
+  Workspace,
+  WorkspaceChatRequest,
+  WorkspaceChatResponse,
+  WorkspaceCreate,
+  WorkspaceDetail,
 } from "./types";
 
 const API_BASE =
@@ -96,6 +102,13 @@ export function apiBase(): string {
 
 export function getTheses(): Promise<Thesis[]> {
   return request<Thesis[]>("/api/theses");
+}
+
+export function createThesisDraft(payload: ThesisDraftRequest): Promise<Thesis> {
+  return request<Thesis>("/api/theses/draft", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function getThesis(slug: string): Promise<Thesis> {
@@ -298,4 +311,26 @@ export function getPublicPortfolio(handle: string): Promise<PublicPortfolioPage>
 
 export function getPublicTheses(limit = 12): Promise<PublicThesisCard[]> {
   return request<PublicThesisCard[]>(`/api/public/theses?limit=${limit}`);
+}
+
+export function getWorkspaces(): Promise<Workspace[]> {
+  return request<Workspace[]>("/api/workspaces");
+}
+
+export function createWorkspace(payload: WorkspaceCreate): Promise<Workspace> {
+  return request<Workspace>("/api/workspaces", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getWorkspace(slug: string): Promise<WorkspaceDetail> {
+  return request<WorkspaceDetail>(`/api/workspaces/${slug}`);
+}
+
+export function chatWorkspace(slug: string, payload: WorkspaceChatRequest): Promise<WorkspaceChatResponse> {
+  return request<WorkspaceChatResponse>(`/api/workspaces/${slug}/chat`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

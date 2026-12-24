@@ -24,6 +24,7 @@ def test_fork_creates_zero_size_watching_workspace(isolated_data: Path) -> None:
     assert forked.slug != source.slug
     assert forked.forked_from == "ai-power-bottleneck"
     assert forked.status == "watching"
+    assert forked.visibility == "private"
     assert forked.locked is False
     assert all(position.size_pct == 0.0 for position in forked.positions)
     assert thesis_exists(forked.slug)
@@ -65,7 +66,9 @@ def test_export_html_matches_publication_layout(isolated_data: Path) -> None:
     assert "Expression &amp; hedge" in html
     assert "Catalyst calendar" in html
     assert "Decision changelog" in html
-    assert "Instrument Serif" in html
+    assert "Geist" in html
+    assert "theme-toggle" in html
+    assert "thesisos-theme" in html
 
 
 def test_chat_demo_mode_returns_tool_traces(isolated_data: Path, monkeypatch) -> None:

@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import { forkThesis, getPublicPortfolio } from "../api";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { requireHostedSignIn } from "../session";
 import type { PublicPortfolioPage } from "../types";
+import { btnPrimary } from "../ui";
 
 interface PublicPortfolioViewProps {
   handle: string;
   onForked: (slug: string) => void;
+  dark?: boolean;
+  onToggleTheme?: () => void;
 }
 
-export function PublicPortfolioView({ handle, onForked }: PublicPortfolioViewProps) {
+export function PublicPortfolioView({ handle, onForked, dark = false, onToggleTheme }: PublicPortfolioViewProps) {
   const [page, setPage] = useState<PublicPortfolioPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busySlug, setBusySlug] = useState<string | null>(null);
@@ -44,20 +48,24 @@ export function PublicPortfolioView({ handle, onForked }: PublicPortfolioViewPro
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="border-b border-line bg-surface">
+    <div className="min-h-screen bg-paper p-2 text-ink">
+      <div className="mx-auto min-h-[calc(100vh-1rem)] max-w-5xl overflow-hidden rounded-xl bg-surface shadow-card">
+      <header className="border-b border-line">
         <div className="mx-auto flex max-w-5xl flex-wrap items-end justify-between gap-3 px-6 py-5">
           <div>
             <p className="text-xs uppercase tracking-[0.16em] text-muted">ThesisOS · Public Book</p>
-            <h1 className="serif mt-1 text-4xl">{page?.display_name ?? handle}</h1>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">{page?.display_name ?? handle}</h1>
             <p className="mono mt-1 text-sm text-muted">/p/{handle}</p>
           </div>
-          {page?.risk ? (
-            <p className="mono text-sm text-muted">
-              Vol {page.risk.portfolio_vol_pct.toFixed(2)}% · Gross {page.risk.gross_exposure_pct.toFixed(1)}% · Cash{" "}
-              {page.portfolio.cash_pct.toFixed(1)}%
-            </p>
-          ) : null}
+          <div className="flex items-center gap-3">
+            {page?.risk ? (
+              <p className="mono text-sm text-muted">
+                Vol {page.risk.portfolio_vol_pct.toFixed(2)}% · Gross {page.risk.gross_exposure_pct.toFixed(1)}% · Cash{" "}
+                {page.portfolio.cash_pct.toFixed(1)}%
+              </p>
+            ) : null}
+            {onToggleTheme ? <ThemeToggle dark={dark} onToggle={onToggleTheme} /> : null}
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-5xl space-y-6 px-6 py-8">
@@ -91,11 +99,11 @@ export function PublicPortfolioView({ handle, onForked }: PublicPortfolioViewPro
                         <td className="text-right">
                           <button
                             type="button"
-                            className="border border-slate bg-slate px-3 py-1 text-sm text-paper disabled:opacity-50"
+                            className={btnPrimary}
                             disabled={busySlug === thesis.slug}
                             onClick={() => void fork(thesis.slug)}
                           >
-                            {busySlug === thesis.slug ? "Forking…" : "Fork to My Book"}
+                            {busySlug === thesis.slug ? "Forking…" : "Fork to My Portfolio"}
                           </button>
                         </td>
                       </tr>
@@ -141,6 +149,7 @@ export function PublicPortfolioView({ handle, onForked }: PublicPortfolioViewPro
           </>
         ) : null}
       </main>
+      </div>
     </div>
   );
 }

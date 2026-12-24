@@ -12,6 +12,7 @@ import { MergeDiffCard } from "../components/MergeDiffCard";
 import { MergeThesisModal } from "../components/MergeThesisModal";
 import { RunBadge } from "../components/RunBadge";
 import { requireHostedSignIn } from "../session";
+import { btnPrimary, field, textarea } from "../ui";
 import type { ExecutionMeta, InboxClaim, MergeAppendRequest, SourceType, Thesis } from "../types";
 
 interface InboxViewProps {
@@ -126,14 +127,14 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
     <div>
       <p className="max-w-2xl text-sm text-muted">
         Paste a transcript, letter, or post. The Analyst Desk extracts candidate theses with tickers and entry/exit
-        observables. You decide whether to open a new workspace or append fields to a running thesis.
+        observables. You decide whether to open a private thesis or append fields to a running thesis.
       </p>
 
       <div className="mt-4 grid gap-3 md:grid-cols-2">
         <label className="text-sm">
           Title
           <input
-            className="mt-1 w-full border border-line bg-surface px-2 py-1"
+            className={`mt-1 ${field}`}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
           />
@@ -141,7 +142,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
         <label className="text-sm">
           Author
           <input
-            className="mt-1 w-full border border-line bg-surface px-2 py-1"
+            className={`mt-1 ${field}`}
             value={author}
             onChange={(event) => setAuthor(event.target.value)}
           />
@@ -149,7 +150,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
         <label className="text-sm">
           Source type
           <select
-            className="mt-1 w-full border border-line bg-surface px-2 py-1"
+            className={`mt-1 ${field}`}
             value={sourceType}
             onChange={(event) => setSourceType(event.target.value as SourceType)}
           >
@@ -162,14 +163,14 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
       </div>
 
       <textarea
-        className="mt-3 h-40 w-full border border-line bg-surface px-3 py-2 text-sm"
+        className={`mt-3 h-40 ${textarea}`}
         placeholder="Paste raw source text"
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
       <button
         type="button"
-        className="mt-3 inline-flex items-center gap-2 border border-slate bg-slate px-4 py-2 text-sm text-white disabled:opacity-50"
+        className={`mt-3 ${btnPrimary}`}
         disabled={busy}
         onClick={() => {
           void extractTheses();
@@ -205,7 +206,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
 
       {archived.length > 0 ? (
         <div className="mt-8">
-          <h3 className="serif text-2xl">Triaged</h3>
+          <h3 className="text-lg font-semibold tracking-tight">Triaged</h3>
           <div className="mt-3 space-y-3">
             {archived.map((claim) => (
               <MergeDiffCard

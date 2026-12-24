@@ -9,6 +9,7 @@ from backend.config import SHOWCASE_HANDLE
 from backend.models import (
     AppSettings,
     ChangelogEntry,
+    ChatMessage,
     InboxClaim,
     Portfolio,
     Profile,
@@ -16,9 +17,16 @@ from backend.models import (
     RoutineRun,
     RoutinesFile,
     Thesis,
+    Workspace,
 )
 from backend.pb_client import PocketBaseClient, pb_quote
-from backend.storage_file import StorageError, default_routines
+from backend.storage_file import (
+    DEFAULT_WORKSPACE_SLUG,
+    StorageError,
+    default_routines,
+    default_workspace,
+    unique_workspace_slug,
+)
 
 _WORKSPACE_ROUTINE_ID = "_workspace"
 
@@ -83,6 +91,7 @@ class PocketBaseStorage:
             updates["portfolio"] = Portfolio(cash_pct=100.0, allocations=[], updated_at=_now()).model_dump()
         if updates:
             record = self._client.update_record("users", user_id, updates)
+        self.ensure_default_workspace(user_id)
         return self._profile_from_record(record)
 
     def load_profile(self, user_id: str) -> Profile:
@@ -125,6 +134,9 @@ class PocketBaseStorage:
 
     def thesis_exists(self, user_id: str, slug: str) -> bool:
         return self._thesis_record(user_id, slug) is not None
+
+    def slug_taken(self, slug: str) -> bool:
+        return self._client.first_record("theses", f'slug="{pb_quote(slug)}"') is not None
 
     def thesis_workspace_ready(self, user_id: str, slug: str) -> bool:
         return self.thesis_exists(user_id, slug)
@@ -369,6 +381,85 @@ class PocketBaseStorage:
     def list_routine_history(self, user_id: str, limit: int = 100) -> list[RoutineRun]:
         history = self.load_routines_file(user_id).history
         return list(reversed(history[-limit:]))
+
+    def _workspace_record(self, user_id: str, slug: str) -> dict[str, Any] | None:
+        return self._client.first_record(
+            "workspaces",
+            f'user_id="{pb_quote(user_id)}" && slug="{pb_quote(slug)}"',
+        )
+
+    def ensure_default_workspace(self, user_id: str) -> Workspace:
+        existing = self._workspace_record(user_id, DEFAULT_WORKSPACE_SLUG)
+        if existing is not None:
+            return Workspace.model_validate(existing.get("data") or {})
+        workspace = default_workspace(_now())
+        self._client.create_record(
+            "workspaces",
+            {
+                "user_id": user_id,
+                "slug": workspace.slug,
+                "data": workspace.model_dump(),
+                "messages": [],
+            },
+        )
+        return workspace
+
+    def list_workspaces(self, user_id: str) -> list[Workspace]:
+        self.ensure_profile(user_id)
+        self.ensure_default_workspace(user_id)
+        records = self._client.list_records("workspaces", filter_expr=f'user_id="{pb_quote(user_id)}"')
+        rows = [Workspace.model_validate(record.get("data") or {}) for record in records]
+        rows.sort(key=lambda item: (not item.is_default, item.created_at, item.slug))
+        return rows
+
+    def load_workspace(self, user_id: str, slug: str) -> Workspace:
+        self.ensure_profile(user_id)
+        record = self._workspace_record(user_id, slug)
+        if record is None:
+            raise StorageError(f"Missing workspace {slug}")
+        return Workspace.model_validate(record.get("data") or {})
+
+    def create_workspace(self, user_id: str, title: str) -> Workspace:
+        cleaned = title.strip()
+        if not cleaned:
+            raise StorageError("Workspace title cannot be empty")
+        self.ensure_profile(user_id)
+        self.ensure_default_workspace(user_id)
+        existing = {
+            str(record.get("slug") or "")
+            for record in self._client.list_records("workspaces", filter_expr=f'user_id="{pb_quote(user_id)}"')
+        }
+        slug = unique_workspace_slug(cleaned, existing.__contains__)
+        now = _now()
+        workspace = Workspace(slug=slug, title=cleaned[:80], created_at=now, updated_at=now, is_default=False)
+        self._client.create_record(
+            "workspaces",
+            {
+                "user_id": user_id,
+                "slug": workspace.slug,
+                "data": workspace.model_dump(),
+                "messages": [],
+            },
+        )
+        return workspace
+
+    def load_workspace_messages(self, user_id: str, slug: str) -> list[ChatMessage]:
+        record = self._workspace_record(user_id, slug)
+        if record is None:
+            raise StorageError(f"Missing workspace {slug}")
+        raw = record.get("messages") or []
+        return [ChatMessage.model_validate(item) for item in raw]
+
+    def save_workspace_messages(self, user_id: str, slug: str, messages: list[ChatMessage]) -> None:
+        record = self._workspace_record(user_id, slug)
+        if record is None:
+            raise StorageError(f"Missing workspace {slug}")
+        workspace = Workspace.model_validate(record.get("data") or {}).model_copy(update={"updated_at": _now()})
+        self._client.update_record(
+            "workspaces",
+            str(record["id"]),
+            {"data": workspace.model_dump(), "messages": [item.model_dump() for item in messages]},
+        )
 
     def append_routine_run(self, user_id: str, run: RoutineRun, history_limit: int = 200) -> RoutineRun:
         payload = self.load_routines_file(user_id)

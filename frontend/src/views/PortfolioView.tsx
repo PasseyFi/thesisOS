@@ -8,6 +8,7 @@ import {
   patchThesis,
 } from "../api";
 import { AllocationStrip } from "../components/AllocationStrip";
+import { btnOutline, btnPrimary } from "../ui";
 import type {
   CioAlert,
   Conviction,
@@ -125,7 +126,7 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
         correlation_matrix: { tickers: [], values: [] },
         high_corr_pairs: [],
         stress_tests: [],
-        warnings: ["No sized positions in the active book."],
+        warnings: ["No tickers on the active book."],
       });
       return;
     }
@@ -193,7 +194,7 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
       <div className="px-6 py-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-2xl">Portfolio risk</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">Portfolio risk</h2>
             <p className="mt-1 text-sm text-muted">
               Six-month realized vol, risk contribution, and vol-targeted sizing. No LLM inputs.
             </p>
@@ -208,14 +209,14 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
             <div className="flex gap-2">
               <button
                 type="button"
-                className="border border-line px-3 py-1.5 text-sm hover:bg-hover"
+                className={btnOutline}
                 onClick={onGoToTheses}
               >
                 Go to Theses
               </button>
               <button
                 type="button"
-                className="border border-slate bg-slate px-3 py-1.5 text-sm text-paper"
+                className={btnPrimary}
                 onClick={onAddThesis}
               >
                 Add new thesis
@@ -258,35 +259,35 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className={`border px-3 py-1.5 text-sm ${mode === "inverse_vol" ? "border-slate text-ink" : "border-line text-muted"}`}
+              className={`${btnOutline} ${mode === "inverse_vol" ? "border-slate text-ink" : "text-muted"}`}
               onClick={() => setMode("inverse_vol")}
             >
               Equal-Risk / Inverse-Vol
             </button>
             <button
               type="button"
-              className={`border px-3 py-1.5 text-sm ${mode === "scale_current" ? "border-slate text-ink" : "border-line text-muted"}`}
+              className={`${btnOutline} ${mode === "scale_current" ? "border-slate text-ink" : "text-muted"}`}
               onClick={() => setMode("scale_current")}
             >
               Scale Current
             </button>
             <button
               type="button"
-              className={`border px-3 py-1.5 text-sm ${maxGross === 100 ? "border-slate text-ink" : "border-line text-muted"}`}
+              className={`${btnOutline} ${maxGross === 100 ? "border-slate text-ink" : "text-muted"}`}
               onClick={() => setMaxGross(100)}
             >
               Unlevered 100%
             </button>
             <button
               type="button"
-              className={`border px-3 py-1.5 text-sm ${maxGross === 150 ? "border-slate text-ink" : "border-line text-muted"}`}
+              className={`${btnOutline} ${maxGross === 150 ? "border-slate text-ink" : "text-muted"}`}
               onClick={() => setMaxGross(150)}
             >
               Margin 150%
             </button>
             <button
               type="button"
-              className="border border-slate bg-slate px-3 py-1.5 text-sm text-paper disabled:opacity-50"
+              className={btnPrimary}
               disabled={busy || !risk || bookEmpty}
               onClick={() => setConfirmOpen(true)}
             >
@@ -317,7 +318,7 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
-                  className="border border-slate bg-slate px-3 py-1.5 text-sm text-paper disabled:opacity-50"
+                  className={btnPrimary}
                   disabled={busy}
                   onClick={() => {
                     void applyRecommended();
@@ -327,7 +328,7 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
                 </button>
                 <button
                   type="button"
-                  className="border border-line px-3 py-1.5 text-sm"
+                  className={btnOutline}
                   onClick={() => setConfirmOpen(false)}
                 >
                   Cancel
@@ -410,14 +411,14 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
             </tbody>
           </table>
           {risk && risk.positions.length === 0 ? (
-            <p className="px-3 py-6 text-sm text-muted">No sized positions in the active book.</p>
+            <p className="px-3 py-6 text-sm text-muted">No tickers on the active book.</p>
           ) : null}
           {!book ? <p className="px-3 py-6 text-sm text-muted">Loading portfolio…</p> : null}
           {book && !bookEmpty && !risk ? (
             <p className="px-3 py-6 text-sm text-muted">Loading risk report…</p>
           ) : null}
           {!risk && bookEmpty ? (
-            <p className="px-3 py-6 text-sm text-muted">No sized positions in the active book.</p>
+            <p className="px-3 py-6 text-sm text-muted">No tickers on the active book.</p>
           ) : null}
         </div>
 
