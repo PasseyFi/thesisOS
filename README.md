@@ -76,7 +76,7 @@ In your domain registrar (Cloudflare, Namecheap, and others), create two **A** r
 
 - `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
 - `pb.yourdomain.com` → `<YOUR_VPS_IP>`
-- If you use Cloudflare, **Full (strict)** is the right SSL mode once Caddy has a certificate. Flexible SSL no longer loops: Caddy proxies requests that already arrived as HTTPS.
+- If you use Cloudflare, orange-cloud proxy is supported. Prefer SSL/TLS **Full** or **Full (strict)** when Caddy is serving HTTPS. Flexible mode also works because Caddy keeps the origin reachable on port 80.
 
 
 #### Clone the repo and set production `.env`
@@ -90,8 +90,8 @@ nano .env
 
 In `.env`, set:
 
-- `DOMAIN=yourdomain.com` (triggers Caddy automatic Let's Encrypt HTTPS)
-- `PB_DOMAIN=pb.yourdomain.com`
+- `DOMAIN=yourdomain.com` (app hostname; Caddy can issue Let's Encrypt HTTPS)
+- `PB_DOMAIN=pb.yourdomain.com` (PocketBase hostname; required for hosted sign-in)
 - `VITE_PB_URL=https://pb.yourdomain.com`
 - `HOSTED_MODE=true`
 - `STORAGE_BACKEND=pocketbase`

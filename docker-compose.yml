@@ -56,6 +56,7 @@ services:
     environment:
       DOMAIN: ${DOMAIN:-:80}
       PB_DOMAIN: ${PB_DOMAIN:-:8090}
+      PB_HOST: ${PB_DOMAIN:-pb.invalid}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy_data:/data

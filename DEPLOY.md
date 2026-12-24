@@ -37,7 +37,7 @@ In your domain registrar (Cloudflare, Namecheap, and others), create two **A** r
 
 - `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
 - `pb.yourdomain.com` → `<YOUR_VPS_IP>`
-- If you use Cloudflare, **Full (strict)** is the right SSL mode once Caddy has a certificate. **Flexible** used to loop: Cloudflare talks HTTP to the origin, and Caddy answered every request with a 308 back to HTTPS. The Caddyfile now proxies those requests when `X-Forwarded-Proto` is already `https`, so an orange-cloud proxy no longer loops. Grey cloud still gets a normal HTTP→HTTPS upgrade.
+- If you use Cloudflare, orange-cloud proxy is supported. Set SSL/TLS to **Full** or **Full (strict)** when Caddy is serving HTTPS. Flexible mode also works because Caddy serves the origin on port 80 and does not 308-redirect those requests.
 
 ### Prep the VPS once (SSH in)
 
@@ -63,8 +63,8 @@ nano .env
 
 In `.env`, set:
 
-- `DOMAIN=yourdomain.com` (triggers Caddy automatic Let's Encrypt HTTPS)
-- `PB_DOMAIN=pb.yourdomain.com` (PocketBase origin; also gets Let's Encrypt HTTPS)
+- `DOMAIN=yourdomain.com` (app hostname; Caddy can issue Let's Encrypt HTTPS)
+- `PB_DOMAIN=pb.yourdomain.com` (PocketBase hostname; must be set whenever the frontend uses that host)
 - `VITE_PB_URL=https://pb.yourdomain.com` (baked into the frontend at image build time)
 - `HOSTED_MODE=true`
 - `STORAGE_BACKEND=pocketbase`
@@ -86,7 +86,9 @@ Wait about 15 seconds for Caddy to grab the Let's Encrypt cert, then open:
 - App: `https://yourdomain.com`
 - PocketBase Admin: `https://pb.yourdomain.com/_/`
 
-Caddy provisions Let's Encrypt HTTPS automatically on ports 80/443 once `DOMAIN` and `PB_DOMAIN` are real hostnames.
+Caddy provisions Let's Encrypt HTTPS automatically on ports 80/443 once `DOMAIN` and `PB_DOMAIN` are real hostnames. Recreate the `caddy` container after changing those values so the new hostnames are applied: `docker compose up -d caddy`.
+
+`https://pb.yourdomain.com/api/health` must return PocketBase JSON. If that URL returns the ThesisOS app or `{"detail":"Sign in required"}`, Caddy is still sending the PocketBase hostname to FastAPI and sign-in will fail with 401.
 
 ### Updating later
 
