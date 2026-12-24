@@ -68,7 +68,7 @@ To run ThesisOS as a multi-user web app with one command (`docker compose up --b
 
 ### VPS deploy (Ubuntu / Debian)
 
-Caddy is the public entry point. FastAPI stays on the internal Docker network. Locally, leave `DOMAIN` and `PB_DOMAIN` unset: the app is at `http://localhost` and PocketBase Admin is at `http://localhost:8090/_/`.
+Caddy is the public entry point on port 443. FastAPI and PocketBase stay on the internal Docker network. Locally, leave `DOMAIN` and `PB_DOMAIN` unset: the app is at `https://localhost` and PocketBase Admin is at `https://pb.localhost/_/`.
 
 #### Point your domain DNS
 
@@ -76,7 +76,7 @@ In your domain registrar (Cloudflare, Namecheap, and others), create two **A** r
 
 - `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
 - `pb.yourdomain.com` → `<YOUR_VPS_IP>`
-- If you use Cloudflare, orange-cloud proxy is supported. Prefer SSL/TLS **Full** or **Full (strict)** when Caddy is serving HTTPS. Flexible mode also works because Caddy keeps the origin reachable on port 80.
+- If you use Cloudflare, set SSL/TLS to **Full** or **Full (strict)**. Caddy serves both hostnames on port 443.
 
 
 #### Clone the repo and set production `.env`
@@ -90,8 +90,8 @@ nano .env
 
 In `.env`, set:
 
-- `DOMAIN=yourdomain.com` (app hostname; Caddy can issue Let's Encrypt HTTPS)
-- `PB_DOMAIN=pb.yourdomain.com` (PocketBase hostname; required for hosted sign-in)
+- `DOMAIN=https://yourdomain.com` (ThesisOS site)
+- `PB_DOMAIN=https://pb.yourdomain.com` (PocketBase admin and auth API)
 - `VITE_PB_URL=https://pb.yourdomain.com`
 - `HOSTED_MODE=true`
 - `STORAGE_BACKEND=pocketbase`

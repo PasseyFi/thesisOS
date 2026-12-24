@@ -10,9 +10,9 @@ Copy `.env.example` to `.env` if needed, then:
 docker compose up --build
 ```
 
-Open [http://localhost](http://localhost). Signed-out visitors land on the public Showcase Fund. Create an email/password account from **Sign in** — OAuth keys are optional for this local check.
+Open [https://localhost](https://localhost). Signed-out visitors land on the public Showcase Fund. Create an email/password account from **Sign in** — OAuth keys are optional for this local check.
 
-Compose forces `STORAGE_BACKEND=pocketbase` and `HOSTED_MODE=true` for the `app` service. PocketBase data persists in `./pb_data`. Leave `DOMAIN`, `PB_DOMAIN`, and `VITE_PB_URL` unset for local HTTP: the app is at [http://localhost](http://localhost) and PocketBase Admin is at [http://localhost:8090/_/](http://localhost:8090/_/). The compiled frontend talks to PocketBase at `http://localhost:8090`.
+Compose forces `STORAGE_BACKEND=pocketbase` and `HOSTED_MODE=true` for the `app` service. PocketBase data persists in `./pb_data`. Leave `DOMAIN`, `PB_DOMAIN`, and `VITE_PB_URL` unset for local HTTPS: the app is at [https://localhost](https://localhost) and PocketBase Admin is at [https://pb.localhost/_/](https://pb.localhost/_/). The compiled frontend talks to PocketBase at `https://pb.localhost`.
 
 Default admin credentials (override in `.env`):
 
@@ -25,11 +25,11 @@ For host-side FastAPI/Vite development against PocketBase only:
 docker compose --profile dev up -d pocketbase_dev
 ```
 
-That publishes PocketBase on `127.0.0.1:8090` and stores data in `./pb_data_dev`. It stays off during a normal `docker compose up` and on the VPS. Point the local API at `POCKETBASE_URL=http://127.0.0.1:8090`. Do not run `pocketbase_dev` and Caddy together: both want host port 8090.
+That publishes PocketBase on `127.0.0.1:8090` and stores data in `./pb_data_dev`. It stays off during a normal `docker compose up` and on the VPS. Point the local API at `POCKETBASE_URL=http://127.0.0.1:8090`.
 
 ## 2. VPS deploy (Ubuntu / Debian)
 
-Caddy is the public entry point. FastAPI (`8000`) stays on the internal Docker network. PocketBase stays internal to Docker; Caddy publishes it on `8090` for local testing and on `PB_DOMAIN` in production. Leave `DOMAIN` and `PB_DOMAIN` unset for local HTTP.
+Caddy is the public entry point on port 443. FastAPI (`8000`) and PocketBase (`8090`) stay on the internal Docker network. HTTP on port 80 is expected to redirect to 443. Leave `DOMAIN` and `PB_DOMAIN` unset for local HTTPS on `localhost` and `pb.localhost`.
 
 ### Point your domain DNS
 
@@ -37,7 +37,7 @@ In your domain registrar (Cloudflare, Namecheap, and others), create two **A** r
 
 - `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
 - `pb.yourdomain.com` → `<YOUR_VPS_IP>`
-- If you use Cloudflare, orange-cloud proxy is supported. Set SSL/TLS to **Full** or **Full (strict)** when Caddy is serving HTTPS. Flexible mode also works because Caddy serves the origin on port 80 and does not 308-redirect those requests.
+- If you use Cloudflare, set SSL/TLS to **Full** or **Full (strict)**. Caddy serves `DOMAIN` and `PB_DOMAIN` on port 443 only.
 
 ### Prep the VPS once (SSH in)
 
@@ -45,9 +45,8 @@ In your domain registrar (Cloudflare, Namecheap, and others), create two **A** r
 # Install Docker + Compose plugin
 curl -fsSL https://get.docker.com | sh
 
-# Open SSH, HTTP, and HTTPS
+# Open SSH and HTTPS. Port 80 may stay open only if an upstream redirect sends it to 443.
 ufw allow OpenSSH
-ufw allow 80/tcp
 ufw allow 443/tcp
 ufw enable
 ```
@@ -63,8 +62,8 @@ nano .env
 
 In `.env`, set:
 
-- `DOMAIN=yourdomain.com` (app hostname; Caddy can issue Let's Encrypt HTTPS)
-- `PB_DOMAIN=pb.yourdomain.com` (PocketBase hostname; must be set whenever the frontend uses that host)
+- `DOMAIN=https://yourdomain.com` (ThesisOS site)
+- `PB_DOMAIN=https://pb.yourdomain.com` (PocketBase admin and auth API)
 - `VITE_PB_URL=https://pb.yourdomain.com` (baked into the frontend at image build time)
 - `HOSTED_MODE=true`
 - `STORAGE_BACKEND=pocketbase`
@@ -81,14 +80,14 @@ docker compose up -d --build
 docker compose logs -f caddy app pocketbase
 ```
 
-Wait about 15 seconds for Caddy to grab the Let's Encrypt cert, then open:
+Wait about 15 seconds for Caddy to grab the Let's Encrypt cert on port 443, then open:
 
 - App: `https://yourdomain.com`
 - PocketBase Admin: `https://pb.yourdomain.com/_/`
 
-Caddy provisions Let's Encrypt HTTPS automatically on ports 80/443 once `DOMAIN` and `PB_DOMAIN` are real hostnames. Recreate the `caddy` container after changing those values so the new hostnames are applied: `docker compose up -d caddy`.
+Caddy maps `DOMAIN` to the ThesisOS app and `PB_DOMAIN` to PocketBase. Recreate Caddy after changing those values: `docker compose up -d caddy`. Rebuild `app` after changing `VITE_PB_URL`.
 
-`https://pb.yourdomain.com/api/health` must return PocketBase JSON. If that URL returns the ThesisOS app or `{"detail":"Sign in required"}`, Caddy is still sending the PocketBase hostname to FastAPI and sign-in will fail with 401.
+`https://pb.yourdomain.com/_/` must open PocketBase Admin. `https://yourdomain.com` must open ThesisOS.
 
 ### Updating later
 

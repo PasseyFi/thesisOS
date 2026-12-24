@@ -27,7 +27,7 @@ services:
     build:
       context: .
       args:
-        VITE_PB_URL: ${VITE_PB_URL:-http://127.0.0.1:8090}
+        VITE_PB_URL: ${VITE_PB_URL:-https://pb.localhost}
     restart: unless-stopped
     expose:
       - "8000"
@@ -47,16 +47,13 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
-      - "80:80"
       - "443:443"
-      - "8090:8090"
     depends_on:
       - app
       - pocketbase
     environment:
-      DOMAIN: ${DOMAIN:-:80}
-      PB_DOMAIN: ${PB_DOMAIN:-:8090}
-      PB_HOST: ${PB_DOMAIN:-pb.invalid}
+      DOMAIN: ${DOMAIN:-https://localhost}
+      PB_DOMAIN: ${PB_DOMAIN:-https://pb.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy_data:/data
