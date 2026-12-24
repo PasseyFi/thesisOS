@@ -76,7 +76,7 @@ In your domain registrar (Cloudflare, Namecheap, and others), create two **A** r
 
 - `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
 - `pb.yourdomain.com` → `<YOUR_VPS_IP>`
-- If you use Cloudflare, set Proxy to **DNS Only / grey cloud** while Caddy issues the SSL certs, or use Cloudflare Full Strict.
+- If you use Cloudflare, **Full (strict)** is the right SSL mode once Caddy has a certificate. Flexible SSL no longer loops: Caddy proxies requests that already arrived as HTTPS.
 
 
 #### Clone the repo and set production `.env`

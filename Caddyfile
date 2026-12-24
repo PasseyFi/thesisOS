@@ -1,7 +1,35 @@
+{
+	# Caddy's built-in HTTP→HTTPS 308 loops when Cloudflare (Flexible or a
+	# tunnel) connects to the origin over HTTP while the browser is already
+	# on HTTPS. Certificates stay automatic; the redirect below is explicit.
+	auto_https disable_redirects
+}
+
+(public_site) {
+	# Upgrade a direct HTTP visit. Leave Cloudflare's already-HTTPS requests alone.
+	@need_https {
+		protocol http
+		not header X-Forwarded-Proto https
+		not host localhost 127.0.0.1 [::1]
+		not path /.well-known/acme-challenge/*
+	}
+	redir @need_https https://{host}{uri} 308
+	map {http.request.header.X-Forwarded-Proto} {upstream_proto} {
+		https https
+		default {http.request.scheme}
+	}
+}
+
 {$DOMAIN::80} {
-	reverse_proxy app:8000
+	import public_site
+	reverse_proxy app:8000 {
+		header_up X-Forwarded-Proto {upstream_proto}
+	}
 }
 
 {$PB_DOMAIN::8090} {
-	reverse_proxy pocketbase:8090
+	import public_site
+	reverse_proxy pocketbase:8090 {
+		header_up X-Forwarded-Proto {upstream_proto}
+	}
 }
