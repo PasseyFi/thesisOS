@@ -21,6 +21,7 @@ from backend.showcase import seed_showcase_data
 from backend.storage import ensure_layout, load_routines_file
 
 FRONTEND_DIST: Path = ROOT_DIR / "frontend" / "dist"
+BACKEND_STATIC: Path = ROOT_DIR / "backend" / "static"
 
 
 @asynccontextmanager
@@ -71,13 +72,22 @@ app.include_router(me.router)
 app.include_router(public.router)
 app.include_router(workspaces.router)
 
+if BACKEND_STATIC.is_dir():
+    app.mount("/static", StaticFiles(directory=BACKEND_STATIC), name="backend-static")
+
 if FRONTEND_DIST.is_dir() and (FRONTEND_DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
 
 
 @app.get("/{full_path:path}")
 def spa_fallback(full_path: str):
-    if full_path == "api" or full_path.startswith("api/") or full_path in {"docs", "redoc", "openapi.json"}:
+    if (
+        full_path == "api"
+        or full_path.startswith("api/")
+        or full_path == "static"
+        or full_path.startswith("static/")
+        or full_path in {"docs", "redoc", "openapi.json"}
+    ):
         raise HTTPException(status_code=404, detail="Not Found")
     if not FRONTEND_DIST.is_dir():
         raise HTTPException(status_code=404, detail="Not Found")

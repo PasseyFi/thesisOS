@@ -79,7 +79,7 @@ def test_append_merge_adds_selected_fields_without_rewriting_core(isolated_data:
     save_inbox_claim(
         _claim(
             id="claim-merge",
-            tickers=["VRT", "GEV"],
+            tickers=["VRT", {"ticker": "GEV", "direction": "short"}],
             theme_tags=["ai-capex", "grid-equipment"],
             suggested_observables=[
                 {"kind": "invalidation", "description": "GEV backlog remains above the prior-year level"}
@@ -90,14 +90,16 @@ def test_append_merge_adds_selected_fields_without_rewriting_core(isolated_data:
         "claim-merge",
         MergeAppendRequest(
             target_thesis_slug="ai-power-bottleneck",
-            tickers=["GEV"],
+            tickers=[{"ticker": "GEV", "direction": "short"}],
             observables=[{"kind": "invalidation", "description": "GEV backlog remains above the prior-year level"}],
             append_source=True,
         ),
     )
-    assert thesis.core_thesis == before.core_thesis
+    assert before.core_thesis in thesis.core_thesis
+    assert "Power equipment remains the scarce asset for AI clusters." in thesis.core_thesis
     assert thesis.timeframe == before.timeframe
-    assert "GEV" in {position.ticker for position in thesis.positions}
+    gev = next(position for position in thesis.positions if position.ticker == "GEV")
+    assert gev.direction == "short"
     assert any("GEV backlog" in item.description for item in thesis.observables)
     assert thesis.sources[-1].stance == "refines"
     assert "grid-equipment" in thesis.theme_tags
@@ -127,3 +129,5 @@ def test_legacy_string_observables_still_load(isolated_data: Path) -> None:
     )
     assert claim.suggested_observables[0].kind == "invalidation"
     assert "dot plot" in claim.suggested_observables[0].description
+    assert claim.tickers[0].ticker == "TLT"
+    assert claim.tickers[0].direction == "long"

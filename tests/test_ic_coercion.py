@@ -23,6 +23,7 @@ def test_ic_expression_accepts_string_key_facts() -> None:
             "positions": ["TLT", {"ticker": "IEF", "direction": "long", "role": "belly"}],
             "catalysts": ["Next FOMC dots"],
             "stance": "bullish",
+            "thesis_chart": "US10Y",
         }
     )
     assert all(isinstance(fact, KeyFact) for fact in draft.key_facts)
@@ -31,6 +32,8 @@ def test_ic_expression_accepts_string_key_facts() -> None:
     assert draft.catalysts[0].event == "Next FOMC dots"
     assert draft.stance == "bull"
     assert draft.expression_strategy.structure == "directional"
+    assert draft.thesis_chart is not None
+    assert draft.thesis_chart.formula == "US10Y"
 
 
 def test_ic_risk_accepts_string_observables() -> None:

@@ -100,6 +100,13 @@ class ExpressionStrategy(BaseModel):
     hedge_rationale: str = ""
 
 
+class ThesisChartSpec(BaseModel):
+    title: str = ""
+    formula: str = ""
+    rebase: Optional[bool] = None
+    note: str = ""
+
+
 class SourceRef(BaseModel):
     id: str
     title: str
@@ -131,6 +138,7 @@ class Thesis(BaseModel):
     ic_case_built: bool = False
     key_facts: list[KeyFact] = Field(default_factory=list)
     expression_strategy: Optional[ExpressionStrategy] = None
+    thesis_chart: Optional[ThesisChartSpec] = None
     catalysts: list[Catalyst] = Field(default_factory=list)
     pre_mortem: str = ""
     conviction: Literal["low", "medium", "high"] = "medium"
@@ -194,6 +202,37 @@ def coerce_suggested_observables(value: object) -> list[dict[str, str]]:
     return items
 
 
+def coerce_claim_tickers(value: object) -> list[dict[str, str]]:
+    """Accept ticker strings or {ticker, direction} objects."""
+    if value is None:
+        return []
+    raw_items: list[object]
+    if isinstance(value, str):
+        raw_items = [part.strip() for part in re.split(r"[,;/]", value) if part.strip()]
+    elif isinstance(value, list):
+        raw_items = value
+    else:
+        return []
+
+    items: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        ticker = ""
+        direction = "long"
+        if isinstance(item, str):
+            ticker = item.strip().upper()
+        elif isinstance(item, dict):
+            ticker = str(item.get("ticker") or item.get("symbol") or item.get("asset") or "").strip().upper()
+            raw_direction = str(item.get("direction") or item.get("side") or item.get("stance") or "long").strip().lower()
+            if raw_direction in {"short", "sell", "bear", "bearish"}:
+                direction = "short"
+        if not ticker or ticker in seen:
+            continue
+        seen.add(ticker)
+        items.append({"ticker": ticker, "direction": direction})
+    return items
+
+
 def infer_observable_kind(description: str) -> str:
     lowered = description.strip().lower()
     if lowered.startswith("entry") or lowered.startswith("enter ") or " entry:" in f" {lowered}":
@@ -221,6 +260,11 @@ def normalize_theme_tags(value: object, *, limit: int = 6) -> list[str]:
     return tags
 
 
+class ClaimTicker(BaseModel):
+    ticker: str
+    direction: Literal["long", "short"] = "long"
+
+
 class InboxClaim(BaseModel):
     id: str
     source_title: str
@@ -231,7 +275,7 @@ class InboxClaim(BaseModel):
     title: str
     core_thesis: str
     contrarian_view: str
-    tickers: list[str]
+    tickers: list[ClaimTicker] = Field(default_factory=list)
     timeframe: str
     suggested_observables: list[SuggestedObservable] = Field(default_factory=list)
     theme_tags: list[str] = Field(default_factory=list)
@@ -241,6 +285,11 @@ class InboxClaim(BaseModel):
     merge_rationale: str = ""
     proposed_diff_summary: str = ""
     triage_status: Literal["pending", "approved", "discarded"] = "pending"
+
+    @field_validator("tickers", mode="before")
+    @classmethod
+    def _coerce_tickers(cls, value: object) -> object:
+        return coerce_claim_tickers(value)
 
     @field_validator("suggested_observables", mode="before")
     @classmethod
@@ -352,7 +401,10 @@ class SizeRequest(BaseModel):
 
 
 class ThesisPatch(BaseModel):
+    title: Optional[str] = None
     core_thesis: Optional[str] = None
+    contrarian_view: Optional[str] = None
+    pre_mortem: Optional[str] = None
     theme_tags: Optional[list[str]] = None
     observables: Optional[list[Observable]] = None
     positions: Optional[list[Position]] = None
@@ -396,9 +448,16 @@ class IngestResult(BaseModel):
 
 class MergeAppendRequest(BaseModel):
     target_thesis_slug: str
-    tickers: list[str] = Field(default_factory=list)
+    tickers: list[ClaimTicker] = Field(default_factory=list)
     observables: list[SuggestedObservable] = Field(default_factory=list)
     append_source: bool = True
+    append_core_thesis: bool = True
+    append_contrarian_view: bool = True
+
+    @field_validator("tickers", mode="before")
+    @classmethod
+    def _coerce_tickers(cls, value: object) -> object:
+        return coerce_claim_tickers(value)
 
     @field_validator("observables", mode="before")
     @classmethod
@@ -449,6 +508,7 @@ class IcExpressionDraft(BaseModel):
     positions: list[Position] = Field(default_factory=list)
     catalysts: list[Catalyst] = Field(default_factory=list)
     stance: Literal["bull", "bear", "relative_value"] = "bull"
+    thesis_chart: Optional[ThesisChartSpec] = None
 
     @field_validator("expression_strategy", mode="before")
     @classmethod
@@ -480,6 +540,30 @@ class IcExpressionDraft(BaseModel):
             return "bear"
         if raw in {"relative_value", "relative", "pair", "long_short"}:
             return "relative_value"
+        return value
+
+    @field_validator("thesis_chart", mode="before")
+    @classmethod
+    def _coerce_thesis_chart(cls, value: object) -> object:
+        if value is None or value == "":
+            return None
+        if isinstance(value, str):
+            formula = value.strip()
+            return {"title": formula, "formula": formula, "note": ""} if formula else None
+        if isinstance(value, dict):
+            formula = str(
+                value.get("formula") or value.get("tickers") or value.get("series") or value.get("chart") or ""
+            ).strip()
+            if not formula:
+                return None
+            title = str(value.get("title") or formula).strip()
+            note = str(value.get("note") or value.get("rationale") or "").strip()
+            return {
+                "title": title,
+                "formula": formula,
+                "rebase": value.get("rebase"),
+                "note": note,
+            }
         return value
 
 
@@ -560,11 +644,12 @@ class ChartSeries(BaseModel):
 
 
 class MacroContextChart(BaseModel):
-    kind: Literal["macro", "relative_strength"]
+    kind: Literal["macro", "relative_strength", "thesis"]
     title: str
     series: list[ChartSeries] = Field(default_factory=list)
     threshold: Optional[float] = None
     threshold_label: str = ""
+    note: str = ""
 
 
 class RangeGauge(BaseModel):

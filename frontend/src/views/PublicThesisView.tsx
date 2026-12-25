@@ -4,7 +4,7 @@ import { ChangelogFeed } from "../components/ChangelogFeed";
 import { ObservableList } from "../components/ObservableList";
 import { RangeGaugeBar } from "../components/RangeGaugeBar";
 import { ThemeToggle } from "../components/ThemeToggle";
-import { VisualBrief } from "../components/VisualBrief";
+import { LegsChart, ThesisSupportChart } from "../components/VisualBrief";
 import { requireHostedSignIn } from "../session";
 import type { PublicThesisDossier } from "../types";
 import { btnOutline, btnPrimary } from "../ui";
@@ -79,7 +79,7 @@ export function PublicThesisView({
     <div className={embedded ? "text-ink" : "min-h-screen bg-paper p-2 text-ink"}>
       <div className={embedded ? "" : "mx-auto min-h-[calc(100vh-1rem)] max-w-5xl overflow-hidden rounded-xl bg-surface shadow-card"}>
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-6 py-3">
+        <div className="mx-auto flex flex-wrap items-center justify-between gap-3 px-8 py-3">
           <div className="flex flex-wrap items-center gap-2">
             {onBack ? (
               <button type="button" className={btnOutline} onClick={onBack}>
@@ -112,7 +112,7 @@ export function PublicThesisView({
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-6 py-8">
+      <main className="mx-auto px-8 py-8">
         {error ? <p className="mb-4 text-sm text-crimson">{error}</p> : null}
         {!thesis && !error ? <p className="text-sm text-muted">Loading public dossier…</p> : null}
         {thesis && dossier ? (
@@ -149,19 +149,22 @@ export function PublicThesisView({
               </div>
             </section>
 
-            <section className="border border-line bg-surface p-5">
-              <h2 className="serif text-2xl">Core thesis</h2>
-              <p className="mt-2 text-sm leading-6">{thesis.core_thesis}</p>
-              <div className="mt-4">
-                <VisualBrief charts={dossier.charts} loading={false} />
-              </div>
-            </section>
+            <div className="grid gap-4 md:grid-cols-2">
+              <section className="border border-line bg-surface p-5">
+                <h2 className="serif text-2xl">Core thesis</h2>
+                <p className="mt-2 text-sm leading-6">{thesis.core_thesis}</p>
+              </section>
+              <section className="border border-line bg-surface p-5">
+                <ThesisSupportChart charts={dossier.charts} loading={false} />
+              </section>
+            </div>
 
             <section className="border border-line bg-surface p-5">
               <h2 className="serif text-2xl">Expression & hedge</h2>
               {thesis.expression_strategy ? (
                 <p className="mt-2 text-sm text-muted">{thesis.expression_strategy.rationale}</p>
               ) : null}
+              <h3 className="mt-4 text-sm font-medium">Portfolio expression</h3>
               <table className="mt-3 w-full text-left">
                 <thead>
                   <tr className="text-[11px] uppercase tracking-[0.12em] text-muted">
@@ -196,34 +199,21 @@ export function PublicThesisView({
                   ))}
                 </tbody>
               </table>
+              <div className="mt-4">
+                <LegsChart charts={dossier.charts} loading={false} />
+              </div>
             </section>
 
-            <section className="grid gap-4 lg:grid-cols-2">
-              <div className="border border-line bg-surface p-5">
-                <h2 className="serif text-2xl">Key facts</h2>
-                <ul className="mt-3 space-y-3">
-                  {thesis.key_facts.length === 0 ? (
-                    <li className="text-sm text-muted">No cited key facts yet.</li>
-                  ) : (
-                    thesis.key_facts.map((fact) => (
-                      <li key={`${fact.source_title}-${fact.claim}`}>
-                        <p className="text-sm">{fact.claim}</p>
-                        {fact.url ? (
-                          <a className="text-xs text-slate" href={fact.url} target="_blank" rel="noreferrer">
-                            {fact.source_title}
-                          </a>
-                        ) : (
-                          <p className="text-xs text-muted">{fact.source_title}</p>
-                        )}
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </div>
-              <div className="border border-line bg-surface p-5">
-                <h2 className="serif text-2xl">Bear case</h2>
-                {thesis.pre_mortem ? <p className="mt-2 text-sm">{thesis.pre_mortem}</p> : null}
-                <p className="mt-2 text-sm leading-6">{thesis.contrarian_view}</p>
+            <section className="border border-line bg-surface p-5">
+              <h2 className="serif text-2xl">Bear case</h2>
+              {thesis.pre_mortem ? <p className="mt-2 text-sm">{thesis.pre_mortem}</p> : null}
+              <p className="mt-2 text-sm leading-6">{thesis.contrarian_view}</p>
+            </section>
+
+            <section className="border border-line bg-surface p-5">
+              <h2 className="serif text-2xl">Observables</h2>
+              <div className="mt-3">
+                <ObservableList observables={thesis.observables} />
               </div>
             </section>
 
@@ -244,10 +234,25 @@ export function PublicThesisView({
             </section>
 
             <section className="border border-line bg-surface p-5">
-              <h2 className="serif text-2xl">Observables</h2>
-              <div className="mt-3">
-                <ObservableList observables={thesis.observables} />
-              </div>
+              <h2 className="serif text-2xl">Key facts</h2>
+              <ul className="mt-3 space-y-3">
+                {thesis.key_facts.length === 0 ? (
+                  <li className="text-sm text-muted">No cited key facts yet.</li>
+                ) : (
+                  thesis.key_facts.map((fact) => (
+                    <li key={`${fact.source_title}-${fact.claim}`}>
+                      <p className="text-sm">{fact.claim}</p>
+                      {fact.url ? (
+                        <a className="text-xs text-slate" href={fact.url} target="_blank" rel="noreferrer">
+                          {fact.source_title}
+                        </a>
+                      ) : (
+                        <p className="text-xs text-muted">{fact.source_title}</p>
+                      )}
+                    </li>
+                  ))
+                )}
+              </ul>
             </section>
 
             <section className="border border-line bg-surface p-5">

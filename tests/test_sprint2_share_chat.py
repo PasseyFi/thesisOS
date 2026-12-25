@@ -62,13 +62,28 @@ def test_export_html_matches_publication_layout(isolated_data: Path) -> None:
     assert "text/html" in export.headers["content-type"]
     html = export.text
     assert "ThesisOS · Public Dossier" in html
-    assert "Visual brief" in html
+    assert "Core thesis" in html
+    assert "Legs, rebased to 100" in html
     assert "Expression &amp; hedge" in html
+    assert "Portfolio expression" in html
+    assert "Book impact" not in html
+    assert "book-impact" not in html
     assert "Catalyst calendar" in html
     assert "Decision changelog" in html
     assert "Geist" in html
     assert "theme-toggle" in html
     assert "thesisos-theme" in html
+    assert "/static/dossier-charts.js" in html
+    assert "thesis-charts" in html
+    assert "max-width: 64rem" in html
+    assert "padding: 32px 32px 64px" in html
+    core_at = html.index("Core thesis")
+    expression_at = html.index("Expression &amp; hedge")
+    bear_at = html.index("Bear case")
+    observables_at = html.index(">Observables<")
+    catalysts_at = html.index("Catalyst calendar")
+    facts_at = html.index("Key facts")
+    assert core_at < expression_at < bear_at < observables_at < catalysts_at < facts_at
 
 
 def test_chat_demo_mode_returns_tool_traces(isolated_data: Path, monkeypatch) -> None:

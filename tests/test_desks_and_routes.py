@@ -46,6 +46,8 @@ def test_demo_mode_desks_run_without_api_key(isolated_data: Path) -> None:
     assert claims[0].target_thesis_slug is None
     assert claims[0].suggested_observables
     assert claims[0].theme_tags
+    assert claims[0].tickers
+    assert all(item.direction in {"long", "short"} for item in claims[0].tickers)
     assert ingested.execution.mode == "demo"
 
 
@@ -107,7 +109,9 @@ def test_cio_can_patch_thesis_fields(isolated_data: Path) -> None:
     response = client.patch(
         "/api/theses/copper-structural-deficit",
         json={
+            "title": "Copper Structural Deficit, revised",
             "core_thesis": "Copper mine supply is still lagging grid and electrification demand.",
+            "contrarian_view": "Mine restarts can refill concentrate faster than the grid bid.",
             "theme_tags": ["copper", "electrification"],
             "observables": remaining,
             "positions": positions,
@@ -115,7 +119,9 @@ def test_cio_can_patch_thesis_fields(isolated_data: Path) -> None:
     )
     assert response.status_code == 200
     updated = response.json()
+    assert updated["title"] == "Copper Structural Deficit, revised"
     assert updated["core_thesis"].startswith("Copper mine supply")
+    assert updated["contrarian_view"].startswith("Mine restarts")
     assert updated["theme_tags"] == ["copper", "electrification"]
     assert any(item["id"] == "copper-edit-new" for item in updated["observables"])
     assert {item["ticker"] for item in updated["positions"]} == {"FCX", "SCCO"}

@@ -16,7 +16,7 @@ import { ObservableList } from "../components/ObservableList";
 import { RangeGaugeBar } from "../components/RangeGaugeBar";
 import { RunBadge } from "../components/RunBadge";
 import { ThesisChatDrawer } from "../components/ThesisChatDrawer";
-import { VisualBrief } from "../components/VisualBrief";
+import { LegsChart, ThesisSupportChart } from "../components/VisualBrief";
 import { requireHostedSignIn } from "../session";
 import { btnDanger, btnOutline, btnPrimary, btnSm, field, textarea } from "../ui";
 import type {
@@ -63,8 +63,13 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
   const [closeNote, setCloseNote] = useState("");
   const [closeStatus, setCloseStatus] = useState<CloseStatus>("closed");
   const [execution, setExecution] = useState<ExecutionMeta | null>(null);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
   const [editingCore, setEditingCore] = useState(false);
   const [coreDraft, setCoreDraft] = useState("");
+  const [editingBear, setEditingBear] = useState(false);
+  const [bearDraft, setBearDraft] = useState("");
+  const [preMortemDraft, setPreMortemDraft] = useState("");
   const [editingTags, setEditingTags] = useState(false);
   const [tagsDraft, setTagsDraft] = useState("");
   const [editingObservables, setEditingObservables] = useState(false);
@@ -355,7 +360,50 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
               <header className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-xs uppercase tracking-[0.16em] text-muted">{selected.market}</p>
-                  <h2 className="text-2xl font-semibold tracking-tight">{selected.title}</h2>
+                  {editingTitle ? (
+                    <div className="mt-1">
+                      <input
+                        className={field}
+                        value={titleDraft}
+                        onChange={(event) => setTitleDraft(event.target.value)}
+                      />
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          className={`${btnOutline} ${btnSm}`}
+                          disabled={busy}
+                          onClick={() => {
+                            void savePatch({ title: titleDraft }).then((ok) => {
+                              if (ok) setEditingTitle(false);
+                            });
+                          }}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          className={`${btnOutline} ${btnSm}`}
+                          onClick={() => setEditingTitle(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-2xl font-semibold tracking-tight">{selected.title}</h2>
+                      <button
+                        type="button"
+                        className="border border-line px-2 py-0.5 text-xs text-muted"
+                        onClick={() => {
+                          setTitleDraft(selected.title);
+                          setEditingTitle(true);
+                        }}
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  )}
                   <p className="mt-1 text-sm text-muted">
                     {selected.stance} · {selected.timeframe} ·{" "}
                     <span className="mono">{selected.status}</span>
@@ -528,248 +576,71 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                 </div>
               ) : null}
 
-              <div className="border border-line bg-surface p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold tracking-tight">Core thesis</h3>
-                  {editingCore ? null : (
-                    <button
-                      type="button"
-                      className="border border-line px-2 py-0.5 text-xs text-muted"
-                      onClick={() => {
-                        setCoreDraft(selected.core_thesis);
-                        setEditingCore(true);
-                      }}
-                    >
-                      Edit
-                    </button>
-                  )}
-                </div>
-                {editingCore ? (
-                  <div className="mt-2">
-                    <textarea
-                      className={`h-24 ${textarea}`}
-                      value={coreDraft}
-                      onChange={(event) => setCoreDraft(event.target.value)}
-                    />
-                    <div className="mt-2 flex gap-2">
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="border border-line bg-surface p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-semibold tracking-tight">Core thesis</h3>
+                    {editingCore ? null : (
                       <button
                         type="button"
-                        className={`${btnOutline} ${btnSm}`}
-                        disabled={busy}
+                        className="border border-line px-2 py-0.5 text-xs text-muted"
                         onClick={() => {
-                          void savePatch({ core_thesis: coreDraft }).then((ok) => {
-                            if (ok) setEditingCore(false);
-                          });
+                          setCoreDraft(selected.core_thesis);
+                          setEditingCore(true);
                         }}
                       >
-                        Save
+                        Edit
                       </button>
-                      <button
-                        type="button"
-                        className={`${btnOutline} ${btnSm}`}
-                        onClick={() => setEditingCore(false)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
+                    )}
                   </div>
-                ) : (
-                  <p className="mt-2 text-sm leading-6">{selected.core_thesis}</p>
-                )}
-              </div>
-
-              <div className="border border-line bg-surface p-4">
-                <h3 className="text-base font-semibold tracking-tight">Visual brief</h3>
-                <div className="mt-3">
-                  <VisualBrief charts={charts} loading={chartsLoading} />
-                </div>
-              </div>
-
-              {(selected.key_facts ?? []).length > 0 ? (
-                <div className="border border-line bg-surface p-4">
-                  <h3 className="text-base font-semibold tracking-tight">Key facts</h3>
-                  <ul className="mt-2 space-y-1.5">
-                    {(selected.key_facts ?? []).map((fact, index) => (
-                      <li key={`${fact.source_title}-${index}`} className="text-sm leading-5">
-                        {fact.claim}{" "}
-                        {fact.url ? (
-                          <a className="text-slate underline" href={fact.url} target="_blank" rel="noreferrer">
-                            {fact.source_title}
-                          </a>
-                        ) : (
-                          <span className="text-muted">{fact.source_title}</span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-
-              <div className="border border-line bg-surface p-4">
-                <h3 className="text-base font-semibold tracking-tight">Bear case</h3>
-                {selected.pre_mortem ? <p className="mt-2 text-sm leading-5">{selected.pre_mortem}</p> : null}
-                <ul className="mt-2 list-disc space-y-1 pl-5">
-                  {selected.contrarian_view
-                    .split("\n")
-                    .map((line) => line.trim())
-                    .filter(Boolean)
-                    .map((line) => (
-                      <li key={line} className="text-sm leading-5">
-                        {line}
-                      </li>
-                    ))}
-                </ul>
-                {selected.red_team_summary ? (
-                  <p className="mt-3 text-sm text-muted">{selected.red_team_summary}</p>
-                ) : null}
-              </div>
-
-              {(selected.catalysts ?? []).length > 0 ? (
-                <div className="border border-line bg-surface p-4">
-                  <h3 className="text-base font-semibold tracking-tight">Catalyst calendar</h3>
-                  <ul className="mt-2 divide-y divide-line border border-line">
-                    {(selected.catalysts ?? []).map((item, index) => (
-                      <li key={`${item.event}-${index}`} className="px-3 py-1.5">
-                        <p className="text-sm">
-                          <span className="mono text-xs text-muted">{item.date_or_window}</span>
-                          {" · "}
-                          {item.event}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold tracking-tight">Observables</h3>
-                  {editingObservables ? null : (
-                    <button
-                      type="button"
-                      className="border border-line px-2 py-0.5 text-xs text-muted"
-                      onClick={() => {
-                        setObservableDraft(selected.observables);
-                        setEditingObservables(true);
-                      }}
-                    >
-                      Edit
-                    </button>
-                  )}
-                </div>
-                {editingObservables ? (
-                  <div className="border border-line bg-surface p-3">
-                    <ul className="divide-y divide-line border border-line">
-                      {observableDraft.map((observable) => (
-                        <li key={observable.id} className="flex items-start justify-between gap-3 px-3 py-2">
-                          <div>
-                            <p className="text-xs uppercase tracking-wide text-muted">
-                              {observable.kind}
-                            </p>
-                            <p className="text-sm">{observable.description}</p>
-                          </div>
-                          <button
-                            type="button"
-                            className="border border-line px-2 py-0.5 text-xs text-crimson"
-                            onClick={() =>
-                              setObservableDraft((rows) => rows.filter((item) => item.id !== observable.id))
-                            }
-                          >
-                            Delete
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <select
-                        className={field}
-                        value={newObservableKind}
-                        onChange={(event) => setNewObservableKind(event.target.value as ObservableKind)}
-                      >
-                        <option value="entry">entry</option>
-                        <option value="invalidation">invalidation</option>
-                        <option value="confirmation">confirmation</option>
-                      </select>
-                      <input
-                        className={`min-w-[16rem] flex-1 ${field}`}
-                        value={newObservableText}
-                        onChange={(event) => setNewObservableText(event.target.value)}
-                        placeholder="Add an observable"
+                  {editingCore ? (
+                    <div className="mt-2">
+                      <textarea
+                        className={`h-24 ${textarea}`}
+                        value={coreDraft}
+                        onChange={(event) => setCoreDraft(event.target.value)}
                       />
-                      <button
-                        type="button"
-                        className={`${btnOutline} ${btnSm}`}
-                        onClick={() => {
-                          const description = newObservableText.trim();
-                          if (!description) return;
-                          setObservableDraft((rows) => [
-                            ...rows,
-                            {
-                              id: `${selected.slug}-edit-${Date.now()}`,
-                              kind: newObservableKind,
-                              description,
-                              rule_type: "qualitative",
-                              ticker: null,
-                              operator: null,
-                              threshold: null,
-                              days: 1,
-                              status: "holding",
-                              evidence: "",
-                              last_checked: null,
-                              data_source: "",
-                            },
-                          ]);
-                          setNewObservableText("");
-                        }}
-                      >
-                        Add
-                      </button>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          className={`${btnOutline} ${btnSm}`}
+                          disabled={busy}
+                          onClick={() => {
+                            void savePatch({ core_thesis: coreDraft }).then((ok) => {
+                              if (ok) setEditingCore(false);
+                            });
+                          }}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          className={`${btnOutline} ${btnSm}`}
+                          onClick={() => setEditingCore(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </div>
-                    <div className="mt-3 flex gap-2">
-                      <button
-                        type="button"
-                        className={`${btnOutline} ${btnSm}`}
-                        disabled={busy}
-                        onClick={() => {
-                          void savePatch({ observables: observableDraft }).then((ok) => {
-                            if (ok) setEditingObservables(false);
-                          });
-                        }}
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        className={`${btnOutline} ${btnSm}`}
-                        onClick={() => setEditingObservables(false)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <ObservableList observables={selected.observables} />
-                )}
+                  ) : (
+                    <p className="mt-2 text-sm leading-6">{selected.core_thesis}</p>
+                  )}
+                </div>
+                <div className="border border-line bg-surface p-4">
+                  <ThesisSupportChart charts={charts} loading={chartsLoading} />
+                </div>
               </div>
 
-              {selected.expression_strategy ? (
-                <div className="border border-line bg-surface p-4">
+              <div className="border border-line bg-surface p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-semibold tracking-tight">Expression</h3>
-                    <span className="border border-line px-2 py-0.5 text-[11px] uppercase tracking-wide text-muted">
-                      {selected.expression_strategy.structure.replaceAll("_", " ")}
-                    </span>
+                    {selected.expression_strategy ? (
+                      <span className="border border-line px-2 py-0.5 text-[11px] uppercase tracking-wide text-muted">
+                        {selected.expression_strategy.structure.replaceAll("_", " ")}
+                      </span>
+                    ) : null}
                   </div>
-                  <p className="mt-2 text-sm leading-6">{selected.expression_strategy.rationale}</p>
-                  {selected.expression_strategy.hedge_rationale ? (
-                    <p className="mt-2 text-sm text-muted">{selected.expression_strategy.hedge_rationale}</p>
-                  ) : null}
-                </div>
-              ) : null}
-
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold tracking-tight">Portfolio expression</h3>
                   {editingTickers ? null : (
                     <button
                       type="button"
@@ -783,7 +654,16 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                     </button>
                   )}
                 </div>
-                <table className="w-full border border-line text-sm">
+                {selected.expression_strategy ? (
+                  <>
+                    <p className="mt-2 text-sm leading-6">{selected.expression_strategy.rationale}</p>
+                    {selected.expression_strategy.hedge_rationale ? (
+                      <p className="mt-2 text-sm text-muted">{selected.expression_strategy.hedge_rationale}</p>
+                    ) : null}
+                  </>
+                ) : null}
+                <h4 className="mt-4 text-sm font-medium">Portfolio expression</h4>
+                <table className="mt-2 w-full border border-line text-sm">
                   <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
                     <tr>
                       <th className="px-3 py-2">Ticker</th>
@@ -908,12 +788,244 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                     </div>
                   </div>
                 ) : null}
-                {selected.risk_pm_notes ? (
-                  <p className="mt-3 border border-line bg-paper px-3 py-2 text-sm">{selected.risk_pm_notes}</p>
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <LegsChart charts={charts} loading={chartsLoading} />
+                  <div>
+                    <h4 className="text-sm font-medium">Book impact</h4>
+                    {selected.risk_pm_notes ? (
+                      <p className="mt-2 border border-line bg-paper px-3 py-2 text-sm">{selected.risk_pm_notes}</p>
+                    ) : (
+                      <p className="mt-2 text-sm text-muted">Run Risk/PM Check to write the overlap callout.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="border border-line bg-surface p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold tracking-tight">Bear case</h3>
+                  {editingBear ? null : (
+                    <button
+                      type="button"
+                      className="border border-line px-2 py-0.5 text-xs text-muted"
+                      onClick={() => {
+                        setBearDraft(selected.contrarian_view);
+                        setPreMortemDraft(selected.pre_mortem);
+                        setEditingBear(true);
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+                {editingBear ? (
+                  <div className="mt-2">
+                    <label className="block text-xs uppercase tracking-wide text-muted">
+                      Pre-mortem
+                      <textarea
+                        className={`mt-1 h-16 ${textarea}`}
+                        value={preMortemDraft}
+                        onChange={(event) => setPreMortemDraft(event.target.value)}
+                      />
+                    </label>
+                    <label className="mt-2 block text-xs uppercase tracking-wide text-muted">
+                      Bear case
+                      <textarea
+                        className={`mt-1 h-28 ${textarea}`}
+                        value={bearDraft}
+                        onChange={(event) => setBearDraft(event.target.value)}
+                      />
+                    </label>
+                    <div className="mt-2 flex gap-2">
+                      <button
+                        type="button"
+                        className={`${btnOutline} ${btnSm}`}
+                        disabled={busy}
+                        onClick={() => {
+                          void savePatch({ contrarian_view: bearDraft, pre_mortem: preMortemDraft }).then((ok) => {
+                            if (ok) setEditingBear(false);
+                          });
+                        }}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className={`${btnOutline} ${btnSm}`}
+                        onClick={() => setEditingBear(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
                 ) : (
-                  <p className="mt-3 text-sm text-muted">Run Risk/PM Check to write the overlap callout.</p>
+                  <>
+                    {selected.pre_mortem ? <p className="mt-2 text-sm leading-5">{selected.pre_mortem}</p> : null}
+                    <ul className="mt-2 list-disc space-y-1 pl-5">
+                      {selected.contrarian_view
+                        .split("\n")
+                        .map((line) => line.trim())
+                        .filter(Boolean)
+                        .map((line) => (
+                          <li key={line} className="text-sm leading-5">
+                            {line}
+                          </li>
+                        ))}
+                    </ul>
+                  </>
+                )}
+                {selected.red_team_summary ? (
+                  <p className="mt-3 text-sm text-muted">{selected.red_team_summary}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold tracking-tight">Observables</h3>
+                  {editingObservables ? null : (
+                    <button
+                      type="button"
+                      className="border border-line px-2 py-0.5 text-xs text-muted"
+                      onClick={() => {
+                        setObservableDraft(selected.observables);
+                        setEditingObservables(true);
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+                {editingObservables ? (
+                  <div className="border border-line bg-surface p-3">
+                    <ul className="divide-y divide-line border border-line">
+                      {observableDraft.map((observable) => (
+                        <li key={observable.id} className="flex items-start justify-between gap-3 px-3 py-2">
+                          <div>
+                            <p className="text-xs uppercase tracking-wide text-muted">
+                              {observable.kind}
+                            </p>
+                            <p className="text-sm">{observable.description}</p>
+                          </div>
+                          <button
+                            type="button"
+                            className="border border-line px-2 py-0.5 text-xs text-crimson"
+                            onClick={() =>
+                              setObservableDraft((rows) => rows.filter((item) => item.id !== observable.id))
+                            }
+                          >
+                            Delete
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <select
+                        className={field}
+                        value={newObservableKind}
+                        onChange={(event) => setNewObservableKind(event.target.value as ObservableKind)}
+                      >
+                        <option value="entry">entry</option>
+                        <option value="invalidation">invalidation</option>
+                        <option value="confirmation">confirmation</option>
+                      </select>
+                      <input
+                        className={`min-w-[16rem] flex-1 ${field}`}
+                        value={newObservableText}
+                        onChange={(event) => setNewObservableText(event.target.value)}
+                        placeholder="Add an observable"
+                      />
+                      <button
+                        type="button"
+                        className={`${btnOutline} ${btnSm}`}
+                        onClick={() => {
+                          const description = newObservableText.trim();
+                          if (!description) return;
+                          setObservableDraft((rows) => [
+                            ...rows,
+                            {
+                              id: `${selected.slug}-edit-${Date.now()}`,
+                              kind: newObservableKind,
+                              description,
+                              rule_type: "qualitative",
+                              ticker: null,
+                              operator: null,
+                              threshold: null,
+                              days: 1,
+                              status: "holding",
+                              evidence: "",
+                              last_checked: null,
+                              data_source: "",
+                            },
+                          ]);
+                          setNewObservableText("");
+                        }}
+                      >
+                        Add
+                      </button>
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="button"
+                        className={`${btnOutline} ${btnSm}`}
+                        disabled={busy}
+                        onClick={() => {
+                          void savePatch({ observables: observableDraft }).then((ok) => {
+                            if (ok) setEditingObservables(false);
+                          });
+                        }}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className={`${btnOutline} ${btnSm}`}
+                        onClick={() => setEditingObservables(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <ObservableList observables={selected.observables} />
                 )}
               </div>
+
+              {(selected.catalysts ?? []).length > 0 ? (
+                <div className="border border-line bg-surface p-4">
+                  <h3 className="text-base font-semibold tracking-tight">Catalyst calendar</h3>
+                  <ul className="mt-2 divide-y divide-line border border-line">
+                    {(selected.catalysts ?? []).map((item, index) => (
+                      <li key={`${item.event}-${index}`} className="px-3 py-1.5">
+                        <p className="text-sm">
+                          <span className="mono text-xs text-muted">{item.date_or_window}</span>
+                          {" · "}
+                          {item.event}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {(selected.key_facts ?? []).length > 0 ? (
+                <div className="border border-line bg-surface p-4">
+                  <h3 className="text-base font-semibold tracking-tight">Key facts</h3>
+                  <ul className="mt-2 space-y-1.5">
+                    {(selected.key_facts ?? []).map((fact, index) => (
+                      <li key={`${fact.source_title}-${index}`} className="text-sm leading-5">
+                        {fact.claim}{" "}
+                        {fact.url ? (
+                          <a className="text-slate underline" href={fact.url} target="_blank" rel="noreferrer">
+                            {fact.source_title}
+                          </a>
+                        ) : (
+                          <span className="text-muted">{fact.source_title}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
 
               <div>
                 <div className="mb-2 flex gap-2">

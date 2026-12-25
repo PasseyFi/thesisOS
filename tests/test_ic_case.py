@@ -26,11 +26,12 @@ from backend.models import (
     Position,
     PriceBar,
     Thesis,
+    ThesisChartSpec,
     ThesisCharts,
     TickerSnapshot,
 )
 from backend.storage import load_changelog, load_thesis, save_thesis
-from backend.tools.market_data import build_thesis_charts, pair_stats_from_history, rebase_points
+from backend.tools.market_data import build_thesis_charts, pair_stats_from_history, parse_chart_formula, rebase_points
 from backend.tools.registry import ToolRegistry, reset_registry
 from backend.tools import web_search
 
@@ -148,6 +149,8 @@ def test_build_ic_case_types_observables_and_pair(isolated_data: Path, monkeypat
     assert built.key_facts
     assert built.expression_strategy is not None
     ExpressionStrategy.model_validate(built.expression_strategy.model_dump())
+    assert built.thesis_chart is not None
+    assert parse_chart_formula(built.thesis_chart.formula)[1]
     assert built.expression_strategy.structure == "directional"
     assert all(position.leg_type == "primary" for position in built.positions)
     assert all(position.size_pct == 0.0 for position in built.positions)
@@ -163,8 +166,11 @@ def test_build_ic_case_types_observables_and_pair(isolated_data: Path, monkeypat
     assert 1 <= sum(1 for item in built.observables if item.kind == "confirmation") <= 2
     html = render_dossier_html(built, ThesisCharts())
     assert "Key facts" in html
-    assert "Visual brief" in html
+    assert "Core thesis" in html
+    assert "Legs, rebased to 100" in html
     assert "Bear case" in html
+    assert "/static/dossier-charts.js" in html
+    assert html.index("Core thesis") < html.index("Expression &amp; hedge") < html.index("Bear case")
 
     client = TestClient(app)
     response = client.post("/api/theses/uranium-ic-candidate/build-ic-case")
@@ -179,7 +185,8 @@ def test_build_ic_case_types_observables_and_pair(isolated_data: Path, monkeypat
     assert export.status_code == 200
     assert "text/html" in export.headers["content-type"]
     assert "Catalyst calendar" in export.text
-    assert "Visual brief" in export.text
+    assert "Core thesis" in export.text
+    assert "Legs, rebased to 100" in export.text
 
 
 def _word_count(text: str) -> int:
@@ -342,3 +349,56 @@ def test_thesis_charts_rebase_legs_and_macro_context(isolated_data: Path, monkey
     assert payload.context is not None
     assert payload.context.kind == "macro"
     assert any(series.ticker == "SPY" for series in payload.legs)
+
+
+def test_parse_chart_formula_accepts_ratio_and_overlay() -> None:
+    assert parse_chart_formula("VRT/SMH") == ("ratio", ["VRT", "SMH"])
+    assert parse_chart_formula("VRT / SMH") == ("ratio", ["VRT", "SMH"])
+    assert parse_chart_formula("US10Y") == ("series", ["US10Y"])
+    assert parse_chart_formula("VRT, SMH, SPY") == ("series", ["VRT", "SMH", "SPY"])
+    assert parse_chart_formula("Fed dots") == ("", [])
+    assert parse_chart_formula("VRT SMH") == ("", [])
+    assert parse_chart_formula("VRT/SMH/SPY") == ("", [])
+
+
+def test_thesis_charts_honor_llm_formula(isolated_data: Path, monkeypatch) -> None:
+    histories = {
+        "VRT": _history("VRT", [80.0, 88.0, 92.0]),
+        "SMH": _history("SMH", [200.0, 202.0, 204.0]),
+        "SPY": _history("SPY", [500.0, 505.0, 510.0]),
+    }
+
+    def fake_history(ticker: str, lookback_days: int = 183) -> MarketHistory:
+        return histories.get(ticker.upper(), _history(ticker, [10.0, 11.0, 12.0]))
+
+    def fake_snapshot(ticker: str) -> TickerSnapshot:
+        history = fake_history(ticker)
+        closes = [bar.close for bar in history.bars]
+        return TickerSnapshot(
+            ticker=ticker.upper(),
+            price=closes[-1],
+            low_52w=min(closes),
+            high_52w=max(closes),
+        )
+
+    monkeypatch.setattr("backend.tools.market_data.get_price_history", fake_history)
+    monkeypatch.setattr("backend.tools.market_data.get_ticker_snapshot", fake_snapshot)
+
+    thesis = load_thesis("tactical-long-us-treasuries-on-turbulence-bull-flattening")
+    thesis = thesis.model_copy(
+        update={
+            "thesis_chart": ThesisChartSpec(
+                title="Electrification vs semiconductors",
+                formula="VRT/SMH",
+                rebase=True,
+                note="Power equipment versus the chip complex.",
+            )
+        }
+    )
+    charts = build_thesis_charts(thesis)
+    assert charts.context is not None
+    assert charts.context.kind == "thesis"
+    assert charts.context.title == "Electrification vs semiconductors"
+    assert charts.context.series[0].ticker == "VRT / SMH"
+    assert charts.context.series[0].points[0].value == 100.0
+    assert charts.context.note == "Power equipment versus the chip complex."

@@ -32,6 +32,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [execution, setExecution] = useState<ExecutionMeta | null>(null);
   const [mergeClaimState, setMergeClaimState] = useState<InboxClaim | null>(null);
+  const [triageTab, setTriageTab] = useState<"pending" | "triaged">("pending");
 
   async function refreshInbox() {
     const [nextClaims, nextTheses] = await Promise.all([getInbox(), getTheses()]);
@@ -186,28 +187,44 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
       {error ? <p className="mt-3 text-sm text-crimson">{error}</p> : null}
       {notice ? <p className="mt-3 text-sm text-forest">{notice}</p> : null}
 
-      <div className="mt-6 space-y-4">
-        {pending.map((claim) => (
-          <MergeDiffCard
-            key={claim.id}
-            claim={claim}
-            busy={busy}
-            onCreate={() => {
-              void createThesis(claim);
-            }}
-            onMerge={() => setMergeClaimState(claim)}
-            onDiscard={() => {
-              void discard(claim);
-            }}
-          />
-        ))}
-        {pending.length === 0 ? <p className="text-sm text-muted">No pending extracted theses.</p> : null}
+      <div className="mt-6 flex gap-2">
+        <button
+          type="button"
+          className={`border px-3 py-1 text-sm ${triageTab === "pending" ? "border-slate text-slate" : "border-line text-muted"}`}
+          onClick={() => setTriageTab("pending")}
+        >
+          To triage
+        </button>
+        <button
+          type="button"
+          className={`border px-3 py-1 text-sm ${triageTab === "triaged" ? "border-slate text-slate" : "border-line text-muted"}`}
+          onClick={() => setTriageTab("triaged")}
+        >
+          Already triaged
+        </button>
       </div>
 
-      {archived.length > 0 ? (
-        <div className="mt-8">
-          <h3 className="text-lg font-semibold tracking-tight">Triaged</h3>
-          <div className="mt-3 space-y-3">
+      <div className="mt-4 space-y-4">
+        {triageTab === "pending" ? (
+          <>
+            {pending.map((claim) => (
+              <MergeDiffCard
+                key={claim.id}
+                claim={claim}
+                busy={busy}
+                onCreate={() => {
+                  void createThesis(claim);
+                }}
+                onMerge={() => setMergeClaimState(claim)}
+                onDiscard={() => {
+                  void discard(claim);
+                }}
+              />
+            ))}
+            {pending.length === 0 ? <p className="text-sm text-muted">No pending extracted theses.</p> : null}
+          </>
+        ) : (
+          <>
             {archived.map((claim) => (
               <MergeDiffCard
                 key={claim.id}
@@ -218,9 +235,10 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
                 onDiscard={() => undefined}
               />
             ))}
-          </div>
-        </div>
-      ) : null}
+            {archived.length === 0 ? <p className="text-sm text-muted">No triaged extracted theses.</p> : null}
+          </>
+        )}
+      </div>
 
       {mergeClaimState ? (
         <MergeThesisModal

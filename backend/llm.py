@@ -36,7 +36,11 @@ MOCK_RESPONSES: dict[str, dict[str, Any]] = {
                 "title": "Interconnect queues still set the AI cluster clock",
                 "core_thesis": "New GPU deliveries are sitting in crates until substations and switchgear catch up. Electrical OEMs and merchant generators with spare interconnects remain the scarce asset.",
                 "contrarian_view": "If utilities accelerate large-load tariffs and behind-the-meter gas arrives in volume, the interconnect scarcity premium fades faster than equipment backlogs imply.",
-                "tickers": ["VRT", "ETN", "CEG"],
+                "tickers": [
+                    {"ticker": "VRT", "direction": "long"},
+                    {"ticker": "ETN", "direction": "long"},
+                    {"ticker": "CEG", "direction": "long"},
+                ],
                 "timeframe": "6-12 months",
                 "theme_tags": ["ai-capex", "power-generation", "data-center-infrastructure"],
                 "suggested_observables": [
@@ -99,6 +103,12 @@ MOCK_RESPONSES: dict[str, dict[str, Any]] = {
         "positions": [],
         "catalysts": [],
         "stance": "bull",
+        "thesis_chart": {
+            "title": "SPY 6M",
+            "formula": "SPY",
+            "rebase": True,
+            "note": "Demo supporting chart.",
+        },
     },
     "research.build_ic_case.risk": {
         "pre_mortem": "Demo pre-mortem.",

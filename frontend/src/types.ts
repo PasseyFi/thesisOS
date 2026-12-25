@@ -80,6 +80,13 @@ export interface ExpressionStrategy {
   hedge_rationale: string;
 }
 
+export interface ThesisChartSpec {
+  title: string;
+  formula: string;
+  rebase: boolean | null;
+  note: string;
+}
+
 export interface SourceRef {
   id: string;
   title: string;
@@ -111,6 +118,7 @@ export interface Thesis {
   ic_case_built: boolean;
   key_facts: KeyFact[];
   expression_strategy: ExpressionStrategy | null;
+  thesis_chart: ThesisChartSpec | null;
   catalysts: Catalyst[];
   pre_mortem: string;
   conviction: Conviction;
@@ -131,6 +139,11 @@ export interface SuggestedObservable {
   description: string;
 }
 
+export interface ClaimTicker {
+  ticker: string;
+  direction: Direction;
+}
+
 export interface InboxClaim {
   id: string;
   source_title: string;
@@ -141,7 +154,7 @@ export interface InboxClaim {
   title: string;
   core_thesis: string;
   contrarian_view: string;
-  tickers: string[];
+  tickers: ClaimTicker[];
   timeframe: string;
   suggested_observables: SuggestedObservable[];
   theme_tags: string[];
@@ -249,7 +262,10 @@ export interface SizeRequest {
 }
 
 export interface ThesisPatch {
+  title: string | null;
   core_thesis: string | null;
+  contrarian_view: string | null;
+  pre_mortem: string | null;
   theme_tags: string[] | null;
   observables: Observable[] | null;
   positions: Position[] | null;
@@ -297,9 +313,11 @@ export interface IngestResult {
 
 export interface MergeAppendRequest {
   target_thesis_slug: string;
-  tickers: string[];
+  tickers: ClaimTicker[];
   observables: SuggestedObservable[];
   append_source: boolean;
+  append_core_thesis: boolean;
+  append_contrarian_view: boolean;
 }
 
 export interface McpServerConfig {
@@ -341,6 +359,7 @@ export interface IcExpressionDraft {
   positions: Position[];
   catalysts: Catalyst[];
   stance: ThesisStance;
+  thesis_chart: ThesisChartSpec | null;
 }
 
 export interface IcRiskDraft {
@@ -362,11 +381,12 @@ export interface ChartSeries {
 }
 
 export interface MacroContextChart {
-  kind: "macro" | "relative_strength";
+  kind: "macro" | "relative_strength" | "thesis";
   title: string;
   series: ChartSeries[];
   threshold: number | null;
   threshold_label: string;
+  note: string;
 }
 
 export interface RangeGauge {

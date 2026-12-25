@@ -13,7 +13,6 @@ from datetime import datetime, timezone
 from backend.llm import LLMError, complete_json, is_demo_mode
 from backend.models import (
     Catalyst,
-    ChartSeries,
     ExpressionStrategy,
     IcExpressionDraft,
     IcRiskDraft,
@@ -21,9 +20,10 @@ from backend.models import (
     Observable,
     Position,
     Thesis,
+    ThesisChartSpec,
     ThesisCharts,
 )
-from backend.tools.market_data import build_thesis_charts
+from backend.tools.market_data import build_thesis_charts, fallback_chart_spec, parse_chart_formula
 from backend.tools.registry import get_registry
 
 _LONG_DURATION = {"TLT", "TLH", "TMF", "EDV", "VGLT", "SPTL", "TBT"}
@@ -271,6 +271,7 @@ def _demo_expression(thesis: Thesis, context: dict) -> dict:
             ).model_dump(),
         ],
         "stance": thesis.stance,
+        "thesis_chart": fallback_chart_spec(thesis).model_dump(),
     }
 
 
@@ -408,8 +409,22 @@ def _discipline_expression(thesis: Thesis, draft: IcExpressionDraft) -> IcExpres
             ),
             "positions": positions,
             "catalysts": catalysts,
+            "thesis_chart": _discipline_chart_spec(thesis, draft.thesis_chart),
         }
     )
+
+
+def _discipline_chart_spec(thesis: Thesis, spec: ThesisChartSpec | None) -> ThesisChartSpec:
+    if spec and parse_chart_formula(spec.formula)[1]:
+        title = spec.title.strip() or spec.formula.strip()
+        return spec.model_copy(
+            update={
+                "title": _trim_words(title, 12),
+                "formula": spec.formula.strip(),
+                "note": _trim_words(spec.note, 22) if spec.note else "",
+            }
+        )
+    return fallback_chart_spec(thesis)
 
 
 def _bear_bullets(text: str) -> str:
@@ -517,7 +532,13 @@ def build_ic_case(thesis: Thesis) -> Thesis:
             "Default expression_strategy.structure to directional. Use long_short_pair or basket only when "
             "a hedge leg genuinely neutralizes a specific unintended risk, such as equity beta on a single-stock "
             "short or a DV01-matched curve trade. Never add a low-duration token hedge such as short SHY against "
-            "long TLT. Do not invent portfolio sizes."
+            "long TLT. Do not invent portfolio sizes. "
+            "thesis_chart is one supporting chart for the core idea, not a restatement of the trade legs. "
+            "Return an object with title, formula, and note. formula must be yfinance-fetchable: a single ticker "
+            "or macro alias (US10Y, US2Y, DXY, WTI, VIX), a comma-separated overlay of up to 4 tickers, or A/B "
+            "for a ratio such as VRT/SMH. Prefer the factor that would confirm or refute the mechanism. "
+            "Do not invent unpublished series such as Fed dots, surveys, or fund flows; if the idea is rates, "
+            "use US10Y or US2Y. note is at most 22 words on why the chart supports the thesis."
         ),
         user_prompt=f"Thesis JSON:\n{thesis.model_dump_json()}\n\nLive context:\n{context_json}",
         response_model=IcExpressionDraft,
@@ -566,6 +587,7 @@ def build_ic_case(thesis: Thesis) -> Thesis:
             "observables": risk.observables,
             "key_facts": _cite_facts(expression.key_facts, context),
             "expression_strategy": expression.expression_strategy,
+            "thesis_chart": expression.thesis_chart,
             "catalysts": expression.catalysts,
             "pre_mortem": risk.pre_mortem,
             "ic_case_built": True,
@@ -575,46 +597,12 @@ def build_ic_case(thesis: Thesis) -> Thesis:
     )
 
 
-def _svg_chart(series_list: list[ChartSeries], *, threshold: float | None = None, height: int = 180) -> str:
-    width = 640
-    pad = 28
-    values = [point.value for series in series_list for point in series.points]
-    if threshold is not None:
-        values.append(threshold)
-    if not values:
-        return "<p class='meta'>No chart data.</p>"
-    low = min(values)
-    high = max(values)
-    span = high - low or 1.0
-    colors = ["#171717", "#15803d", "#b45309", "#dc2626", "#737373"]
-
-    def xy(index: int, count: int, value: float) -> tuple[float, float]:
-        x = pad + (index / max(count - 1, 1)) * (width - pad * 2)
-        y = pad + (1 - ((value - low) / span)) * (height - pad * 2)
-        return x, y
-
-    parts = [f"<svg viewBox='0 0 {width} {height}' width='100%' height='{height}' role='img'>"]
-    if threshold is not None:
-        _, y = xy(0, 2, threshold)
-        parts.append(
-            f"<line class='threshold' x1='{pad}' y1='{y:.1f}' x2='{width - pad}' y2='{y:.1f}' stroke-dasharray='4 3' />"
-        )
-    for series_index, series in enumerate(series_list):
-        if len(series.points) < 2:
-            continue
-        coords = " ".join(
-            f"{xy(index, len(series.points), point.value)[0]:.1f},{xy(index, len(series.points), point.value)[1]:.1f}"
-            for index, point in enumerate(series.points)
-        )
-        color = colors[series_index % len(colors)]
-        parts.append(
-            f"<polyline class='series series-{series_index % 5}' fill='none' stroke='{color}' stroke-width='1.6' points='{coords}' />"
-        )
-        parts.append(
-            f"<text class='series series-{series_index % 5}' x='{pad}' y='{14 + series_index * 12}' fill='{color}' font-size='11'>{html.escape(series.label)}</text>"
-        )
-    parts.append("</svg>")
-    return "".join(parts)
+def _chart_slot(chart_id: str) -> str:
+    safe_id = html.escape(chart_id)
+    return (
+        f"<div class='chart-panel' id='{safe_id}'></div>"
+        f"<div class='chart-legend' id='{safe_id}-legend'></div>"
+    )
 
 
 def _gauge_fields(gauge: object) -> tuple[float | None, float | None, float | None]:
@@ -732,11 +720,12 @@ def render_dossier_html(
         ) or "<li>None locked.</li>"
         observable_html.append(f"<h3>{kind.title()}</h3><ul>{items}</ul>")
 
-    context_html = ""
+    context_html = "<p class='meta'>No supporting chart for this thesis.</p>"
     if brief.context:
         context_html = (
             f"<h3>{esc(brief.context.title)}</h3>"
-            + _svg_chart(brief.context.series, threshold=brief.context.threshold)
+            + _chart_slot("chart-context")
+            + (f"<p class='meta'>{esc(brief.context.note)}</p>" if brief.context.note else "")
         )
 
     tickers = ", ".join(position.ticker for position in thesis.positions) or "—"
@@ -747,6 +736,7 @@ def render_dossier_html(
         if thesis.forked_from
         else ""
     )
+    charts_json = json.dumps(brief.model_dump(mode="json"), ensure_ascii=True).replace("<", "\\u003c")
     log_items = "".join(
         (
             "<li><p class='meta'><span class='mono'>"
@@ -824,7 +814,7 @@ def render_dossier_html(
       justify-content: space-between;
       gap: 12px;
       border-bottom: 1px solid var(--line);
-      padding: 12px 24px;
+      padding: 12px 32px;
     }}
     .theme-toggle {{
       border: 0;
@@ -835,7 +825,7 @@ def render_dossier_html(
       cursor: pointer;
     }}
     .theme-toggle:hover {{ background: var(--hover); color: var(--ink); }}
-    main {{ max-width: 56rem; margin: 0 auto; padding: 32px 24px 64px; }}
+    main {{ margin: 0 auto; padding: 32px 32px 64px; }}
     h1, h2, h3 {{ font-family: inherit; font-weight: 600; letter-spacing: -0.02em; }}
     h1 {{ font-size: 24px; margin: 4px 0 8px; }}
     h2 {{ font-size: 24px; margin: 0 0 8px; }}
@@ -861,6 +851,37 @@ def render_dossier_html(
       padding: 20px;
       margin-top: 16px;
     }}
+    .thesis-row {{
+      display: grid;
+      gap: 16px;
+      margin-top: 16px;
+    }}
+    .thesis-row section {{ margin-top: 0; }}
+    @media (min-width: 768px) {{
+      .thesis-row {{ grid-template-columns: 1fr 1fr; }}
+    }}
+    .legs-chart {{
+      margin-top: 16px;
+    }}
+    .chart-panel {{
+      min-height: 300px;
+      height: 300px;
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      padding: 8px;
+    }}
+    .chart-legend {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 8px;
+    }}
+    .chart-legend-item {{
+      margin: 0;
+      color: var(--muted);
+      font-size: 11px;
+    }}
     table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
     th, td {{ border-top: 1px solid var(--line); text-align: left; padding: 8px; vertical-align: top; }}
     th {{ color: var(--muted); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 500; }}
@@ -869,17 +890,6 @@ def render_dossier_html(
     li {{ margin: 8px 0; }}
     .range-track {{ position: relative; height: 6px; width: 120px; background: var(--line); border-radius: 999px; }}
     .range-mark {{ position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink); }}
-    .threshold {{ stroke: var(--amber); }}
-    html.dark polyline.series-0 {{ stroke: #fafafa; }}
-    html.dark polyline.series-1 {{ stroke: #4ade80; }}
-    html.dark polyline.series-2 {{ stroke: #fbbf24; }}
-    html.dark polyline.series-3 {{ stroke: #f87171; }}
-    html.dark polyline.series-4 {{ stroke: #a3a3a3; }}
-    html.dark text.series-0 {{ fill: #fafafa; }}
-    html.dark text.series-1 {{ fill: #4ade80; }}
-    html.dark text.series-2 {{ fill: #fbbf24; }}
-    html.dark text.series-3 {{ fill: #f87171; }}
-    html.dark text.series-4 {{ fill: #a3a3a3; }}
   </style>
 </head>
 <body>
@@ -902,27 +912,27 @@ def render_dossier_html(
       <p class="meta">Thesis vol<br /><span class="mono">{esc(vol_label)}</span></p>
       <p class="meta">Last checked<br /><span class="mono">{esc(last_checked)}</span></p>
     </div>
-    <section>
-      <h2>Core thesis</h2>
-      <p>{esc(thesis.core_thesis)}</p>
-    </section>
-    <section>
-      <h2>Visual brief</h2>
-      <h3>Legs, rebased to 100</h3>
-      {_svg_chart(brief.legs)}
-      {context_html}
-    </section>
+    <div class="thesis-row">
+      <section>
+        <h2>Core thesis</h2>
+        <p>{esc(thesis.core_thesis)}</p>
+      </section>
+      <section>
+        {context_html}
+      </section>
+    </div>
     <section>
       <h2>Expression &amp; hedge</h2>
       {strategy_html}
+      <h3>Portfolio expression</h3>
       <table>
         <thead><tr><th>Ticker</th><th>Leg</th><th>Side</th><th>Rationale</th><th>52w range</th><th>Size</th></tr></thead>
         <tbody>{positions}</tbody>
       </table>
-    </section>
-    <section>
-      <h2>Key facts</h2>
-      <ul>{facts}</ul>
+      <div class="legs-chart">
+        <h3>Legs, rebased to 100</h3>
+        {_chart_slot("chart-legs")}
+      </div>
     </section>
     <section>
       <h2>Bear case</h2>
@@ -930,12 +940,16 @@ def render_dossier_html(
       <ul>{bear_items or "<li>No bear case written.</li>"}</ul>
     </section>
     <section>
+      <h2>Observables</h2>
+      {''.join(observable_html)}
+    </section>
+    <section>
       <h2>Catalyst calendar</h2>
       <ul>{catalysts}</ul>
     </section>
     <section>
-      <h2>Observables</h2>
-      {''.join(observable_html)}
+      <h2>Key facts</h2>
+      <ul>{facts}</ul>
     </section>
     <section>
       <h2>Decision changelog</h2>
@@ -963,6 +977,8 @@ def render_dossier_html(
       sync();
     }})();
   </script>
+  <script type="application/json" id="thesis-charts">__THESIS_CHARTS_JSON__</script>
+  <script src="/static/dossier-charts.js"></script>
 </body>
 </html>
-"""
+""".replace("__THESIS_CHARTS_JSON__", charts_json)

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { InboxClaim, SuggestedObservable, Thesis } from "../types";
+import type { ClaimTicker, InboxClaim, MergeAppendRequest, SuggestedObservable, Thesis } from "../types";
 import { btnOutline, btnPrimary, field } from "../ui";
 
 interface MergeThesisModalProps {
@@ -7,18 +7,17 @@ interface MergeThesisModalProps {
   theses: Thesis[];
   busy: boolean;
   onCancel: () => void;
-  onConfirm: (payload: {
-    target_thesis_slug: string;
-    tickers: string[];
-    observables: SuggestedObservable[];
-    append_source: boolean;
-  }) => void;
+  onConfirm: (payload: MergeAppendRequest) => void;
 }
 
 function openTheses(theses: Thesis[]): Thesis[] {
   return theses.filter(
     (thesis) => thesis.status === "active" || thesis.status === "watching" || thesis.status === "candidate",
   );
+}
+
+function sameTicker(left: ClaimTicker, right: ClaimTicker): boolean {
+  return left.ticker.toUpperCase() === right.ticker.toUpperCase();
 }
 
 export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: MergeThesisModalProps) {
@@ -34,9 +33,11 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
     [selected],
   );
 
-  const [tickers, setTickers] = useState<string[]>([]);
+  const [tickers, setTickers] = useState<ClaimTicker[]>([]);
   const [observables, setObservables] = useState<SuggestedObservable[]>([]);
   const [appendSource, setAppendSource] = useState(true);
+  const [appendCore, setAppendCore] = useState(true);
+  const [appendBear, setAppendBear] = useState(true);
 
   useEffect(() => {
     if (!selected) {
@@ -44,15 +45,17 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
       setObservables([]);
       return;
     }
-    setTickers(claim.tickers.filter((ticker) => !existingTickers.has(ticker.toUpperCase())));
+    setTickers(claim.tickers.filter((item) => !existingTickers.has(item.ticker.toUpperCase())));
     setObservables(
       claim.suggested_observables.filter((item) => !existingObservables.has(item.description)),
     );
   }, [claim, selected, existingTickers, existingObservables]);
 
-  function toggleTicker(ticker: string) {
+  function toggleTicker(leg: ClaimTicker) {
     setTickers((current) =>
-      current.includes(ticker) ? current.filter((item) => item !== ticker) : [...current, ticker],
+      current.some((item) => sameTicker(item, leg))
+        ? current.filter((item) => !sameTicker(item, leg))
+        : [...current, leg],
     );
   }
 
@@ -64,6 +67,15 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
     );
   }
 
+  const coreAlready = Boolean(
+    selected && claim.core_thesis.trim() && selected.core_thesis.toLowerCase().includes(claim.core_thesis.trim().toLowerCase()),
+  );
+  const bearAlready = Boolean(
+    selected &&
+      claim.contrarian_view.trim() &&
+      selected.contrarian_view.toLowerCase().includes(claim.contrarian_view.trim().toLowerCase()),
+  );
+
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/50 px-4 py-6">
       <div className="max-h-[90vh] w-full max-w-5xl overflow-auto rounded-xl border border-line bg-surface p-5">
@@ -71,7 +83,7 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
           <div>
             <h3 className="text-xl font-semibold tracking-tight">Merge with running thesis</h3>
             <p className="mt-1 text-sm text-muted">
-              Choose a running thesis, then append tickers or entry/exit criteria. Core thesis text stays unchanged.
+              Choose a running thesis, then append the extracted core thesis, bear case, tickers, or entry/exit criteria.
             </p>
           </div>
           <button type="button" className={btnOutline} onClick={onCancel}>
@@ -107,7 +119,7 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
                 <p className="text-sm">
                   <span className="text-xs uppercase tracking-wide text-muted">Tickers </span>
                   <span className="mono">
-                    {selected.positions.map((position) => position.ticker).join(", ") || "—"}
+                    {selected.positions.map((position) => `${position.ticker} ${position.direction}`).join(", ") || "—"}
                   </span>
                 </p>
                 <div>
@@ -133,6 +145,34 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
             <p className="text-xs uppercase tracking-wide text-muted">{claim.source_title}</p>
             <h4 className="serif text-xl">{claim.title}</h4>
             <p className="mt-2 text-sm leading-6">{claim.core_thesis}</p>
+            <p className="mt-2 text-sm text-muted">{claim.contrarian_view}</p>
+
+            <label className="mt-4 flex items-start gap-2 text-sm">
+              <input
+                className="mt-1"
+                type="checkbox"
+                checked={appendCore && !coreAlready}
+                disabled={busy || coreAlready}
+                onChange={(event) => setAppendCore(event.target.checked)}
+              />
+              <span>
+                Append core thesis
+                {coreAlready ? <span className="ml-2 text-xs text-muted">already on thesis</span> : null}
+              </span>
+            </label>
+            <label className="mt-2 flex items-start gap-2 text-sm">
+              <input
+                className="mt-1"
+                type="checkbox"
+                checked={appendBear && !bearAlready}
+                disabled={busy || bearAlready}
+                onChange={(event) => setAppendBear(event.target.checked)}
+              />
+              <span>
+                Append bear case
+                {bearAlready ? <span className="ml-2 text-xs text-muted">already on thesis</span> : null}
+              </span>
+            </label>
 
             <div className="mt-4">
               <p className="text-xs uppercase tracking-wide text-muted">Append tickers</p>
@@ -140,18 +180,20 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
                 <p className="mt-1 text-sm text-muted">No tickers on this extract.</p>
               ) : (
                 <ul className="mt-2 space-y-1">
-                  {claim.tickers.map((ticker) => {
-                    const already = existingTickers.has(ticker.toUpperCase());
+                  {claim.tickers.map((leg) => {
+                    const already = existingTickers.has(leg.ticker.toUpperCase());
                     return (
-                      <li key={ticker}>
+                      <li key={leg.ticker}>
                         <label className="flex items-center gap-2 text-sm">
                           <input
                             type="checkbox"
-                            checked={tickers.includes(ticker)}
+                            checked={tickers.some((item) => sameTicker(item, leg))}
                             disabled={already || busy}
-                            onChange={() => toggleTicker(ticker)}
+                            onChange={() => toggleTicker(leg)}
                           />
-                          <span className="mono">{ticker}</span>
+                          <span className="mono">
+                            {leg.ticker} {leg.direction}
+                          </span>
                           {already ? <span className="text-xs text-muted">already on thesis</span> : null}
                         </label>
                       </li>
@@ -226,6 +268,8 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
                 tickers,
                 observables,
                 append_source: appendSource,
+                append_core_thesis: appendCore && !coreAlready,
+                append_contrarian_view: appendBear && !bearAlready,
               });
             }}
           >

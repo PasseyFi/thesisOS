@@ -17,6 +17,7 @@ from backend.models import (
     ChangelogEntry,
     ClaimsEnvelope,
     ExecutionMeta,
+    ClaimTicker,
     InboxClaim,
     IngestResult,
     MergeAppendRequest,
@@ -27,6 +28,7 @@ from backend.models import (
     SourceRef,
     Thesis,
     ThesisDraftRequest,
+    coerce_claim_tickers,
     coerce_suggested_observables,
     normalize_theme_tags,
 )
@@ -165,6 +167,36 @@ def _first_text(*values: object) -> str:
     return ""
 
 
+def _claim_symbols(tickers: list[ClaimTicker] | list[str]) -> list[str]:
+    symbols: list[str] = []
+    for item in tickers:
+        ticker = item.ticker if isinstance(item, ClaimTicker) else str(item)
+        symbol = ticker.strip().upper()
+        if symbol and symbol not in symbols:
+            symbols.append(symbol)
+    return symbols
+
+
+def _stance_from_legs(tickers: list[ClaimTicker]) -> str:
+    directions = {item.direction for item in tickers}
+    if directions == {"short"}:
+        return "bear"
+    if directions == {"long", "short"}:
+        return "relative_value"
+    return "bull"
+
+
+def _append_unique_text(existing: str, addition: str) -> str:
+    extra = addition.strip()
+    if not extra:
+        return existing
+    if extra.lower() in existing.lower():
+        return existing
+    if not existing.strip():
+        return extra
+    return f"{existing.rstrip()}\n\n{extra}"
+
+
 def _string_list(value: object, *, uppercase: bool = False) -> list[str]:
     items: list[str] = []
     if isinstance(value, list):
@@ -207,21 +239,24 @@ def coerce_claims_envelope(payload: dict, text: str, meta: SourceMeta) -> dict:
             item.get("summary"),
         )
         title = _first_text(item.get("title"), item.get("headline"), core[:90], meta.title)
-        tickers = _string_list(item.get("tickers") or item.get("symbols") or item.get("assets"), uppercase=True)
+        tickers = coerce_claim_tickers(
+            item.get("tickers") or item.get("positions") or item.get("symbols") or item.get("assets")
+        )
         if not tickers:
-            tickers = _detect_tickers(core or text)
+            tickers = coerce_claim_tickers(_detect_tickers(core or text))
+        symbols = _claim_symbols([ClaimTicker.model_validate(row) for row in tickers])
         observables = _observable_payloads(
             item.get("suggested_observables")
             or item.get("observables")
             or item.get("entry_exit_criteria")
             or item.get("invalidation")
         )
-        market = _first_text(item.get("market")) or _infer_market(f"{title} {core} {text[:400]}", tickers)
+        market = _first_text(item.get("market")) or _infer_market(f"{title} {core} {text[:400]}", symbols)
         tags = normalize_theme_tags(
             item.get("theme_tags") or item.get("tags") or item.get("factors") or item.get("themes")
         )
         if not tags:
-            tags = _infer_theme_tags(market, f"{title} {core} {text[:400]}", tickers)
+            tags = _infer_theme_tags(market, f"{title} {core} {text[:400]}", symbols)
         claims.append(
             {
                 "id": str(item.get("id") or _claim_id(text, meta, index)),
@@ -253,21 +288,27 @@ def coerce_claims_envelope(payload: dict, text: str, meta: SourceMeta) -> dict:
 
 
 def _mock_extract(text: str, meta: SourceMeta) -> dict:
-    tickers = _detect_tickers(text)
+    symbols = _detect_tickers(text)
     lowered = text.lower()
     if any(token in lowered for token in ("vrt", "etn", "ceg", "interconnect", "switchgear", "hyperscaler")):
-        if not tickers:
-            tickers = ["VRT", "ETN"]
+        if not symbols:
+            symbols = ["VRT", "ETN"]
     elif any(token in lowered for token in ("copper", "fcx", "copx", "concentrate")):
-        if not tickers:
-            tickers = ["FCX", "COPX"]
+        if not symbols:
+            symbols = ["FCX", "COPX"]
     elif any(token in lowered for token in ("steepener", "tbt", "shy", "term premium", "2s30s")):
-        if not tickers:
-            tickers = ["TBT", "SHY"]
+        if not symbols:
+            symbols = ["TBT", "SHY"]
     elif any(token in lowered for token in ("uranium", "ccj", "ura", "reactor")):
-        if not tickers:
-            tickers = ["CCJ", "URA"]
-    market = _infer_market(text, tickers)
+        if not symbols:
+            symbols = ["CCJ", "URA"]
+    tickers = []
+    for symbol in symbols:
+        direction = "short" if symbol == "SHY" and "TBT" in symbols else "long"
+        if any(token in lowered for token in (f"short {symbol.lower()}", f"sell {symbol.lower()}")):
+            direction = "short"
+        tickers.append({"ticker": symbol, "direction": direction})
+    market = _infer_market(text, symbols)
 
     core = text.strip().split("\n\n")[0].strip()
     if len(core) > 420:
@@ -287,21 +328,21 @@ def _mock_extract(text: str, meta: SourceMeta) -> dict:
         "contrarian_view": "The catalyst may slip, or the market may already discount the base case.",
         "tickers": tickers,
         "timeframe": "6-12 months",
-        "theme_tags": _infer_theme_tags(market, text, tickers),
+        "theme_tags": _infer_theme_tags(market, text, symbols),
         "suggested_observables": [
             {
                 "kind": "entry",
                 "description": (
-                    f"{tickers[0]} holds the proposed entry level for 3 sessions"
-                    if tickers
+                    f"{symbols[0]} holds the proposed entry level for 3 sessions"
+                    if symbols
                     else "The core mechanism is confirmed by a falsifiable entry trigger"
                 ),
             },
             {
                 "kind": "invalidation",
                 "description": (
-                    f"{tickers[0]} invalidation versus the thesis exit level"
-                    if tickers
+                    f"{symbols[0]} invalidation versus the thesis exit level"
+                    if symbols
                     else "A falsifiable exit trigger tied to the core mechanism"
                 ),
             },
@@ -328,7 +369,7 @@ def extract_claims(text: str, meta: SourceMeta) -> tuple[list[InboxClaim], Execu
             '      "title": "short claim title",\n'
             '      "core_thesis": "2-3 sentence investment claim",\n'
             '      "contrarian_view": "strongest bear case",\n'
-            '      "tickers": ["VRT"],\n'
+            '      "tickers": [{"ticker": "VRT", "direction": "long"}],\n'
             '      "timeframe": "6-12 months",\n'
             '      "theme_tags": ["ai-capex", "power-generation"],\n'
             '      "suggested_observables": [\n'
@@ -339,7 +380,8 @@ def extract_claims(text: str, meta: SourceMeta) -> tuple[list[InboxClaim], Execu
             "  ]\n"
             "}\n"
             "Use those keys exactly. Do not use keys such as claim, merge_reason, or relationship. "
-            "tickers must be real listed symbols, not acronyms like FOMC or CAPEX. "
+            "tickers must be objects with ticker and direction. direction is long or short. "
+            "Use real listed symbols, not acronyms like FOMC or CAPEX. "
             "theme_tags must be 2-4 lowercase hyphenated exposure tags such as ai-capex, uranium, or us-rates. "
             "suggested_observables must be entry or exit criteria, including qualitative exits "
             "such as a Fed dot-plot shift. kind is entry or invalidation."
@@ -363,7 +405,11 @@ def extract_claims(text: str, meta: SourceMeta) -> tuple[list[InboxClaim], Execu
                     "source_type": meta.source_type,
                     "date": claim.date or meta.date or _today(),
                     "theme_tags": claim.theme_tags
-                    or _infer_theme_tags(claim.market, f"{claim.title} {claim.core_thesis} {text[:400]}", claim.tickers),
+                    or _infer_theme_tags(
+                        claim.market,
+                        f"{claim.title} {claim.core_thesis} {text[:400]}",
+                        _claim_symbols(claim.tickers),
+                    ),
                     "triage_status": "pending",
                 }
             )
@@ -467,15 +513,18 @@ def create_thesis_from_claim(claim_id: str) -> Thesis:
         title=claim.title,
         market=claim.market,
         theme_tags=claim.theme_tags
-        or _infer_theme_tags(claim.market, f"{claim.title} {claim.core_thesis}", claim.tickers)
+        or _infer_theme_tags(claim.market, f"{claim.title} {claim.core_thesis}", _claim_symbols(claim.tickers))
         or ["candidate"],
         status="watching",
         visibility="private",
-        stance="bull",
+        stance=_stance_from_legs(claim.tickers),  # type: ignore[arg-type]
         timeframe=claim.timeframe,
         core_thesis=claim.core_thesis,
         contrarian_view=claim.contrarian_view,
-        positions=[Position(ticker=ticker.upper(), role="candidate expression") for ticker in claim.tickers],
+        positions=[
+            Position(ticker=item.ticker, direction=item.direction, role="candidate expression")
+            for item in claim.tickers
+        ],
         observables=_observables_from_claim(slug, claim, "obs"),
         sources=[_source_from_claim(claim, "supports")],
         created_at=now,
@@ -553,14 +602,16 @@ def append_merge(claim_id: str, payload: MergeAppendRequest) -> Thesis:
     now = _now()
     positions = list(thesis.positions)
     existing_tickers = {position.ticker.upper() for position in positions}
+    claim_legs = {item.ticker.upper(): item for item in claim.tickers}
     added_tickers: list[str] = []
-    for ticker in payload.tickers:
-        symbol = ticker.strip().upper()
+    for item in payload.tickers:
+        symbol = item.ticker.strip().upper()
         if not symbol or symbol in existing_tickers:
             continue
-        positions.append(Position(ticker=symbol, role="added by CIO merge"))
+        direction = item.direction or claim_legs.get(symbol, item).direction
+        positions.append(Position(ticker=symbol, direction=direction, role=""))
         existing_tickers.add(symbol)
-        added_tickers.append(symbol)
+        added_tickers.append(f"{symbol} {direction}")
 
     observables = list(thesis.observables)
     existing_desc = {item.description for item in observables}
@@ -590,9 +641,18 @@ def append_merge(claim_id: str, payload: MergeAppendRequest) -> Thesis:
             f"{claim.source_title}\n{claim.author}\n\n{claim.core_thesis}\n",
         )
 
+    core_thesis = thesis.core_thesis
+    contrarian_view = thesis.contrarian_view
+    if payload.append_core_thesis:
+        core_thesis = _append_unique_text(thesis.core_thesis, claim.core_thesis)
+    if payload.append_contrarian_view:
+        contrarian_view = _append_unique_text(thesis.contrarian_view, claim.contrarian_view)
+
     merged_tags = normalize_theme_tags([*thesis.theme_tags, *claim.theme_tags])
     updated = thesis.model_copy(
         update={
+            "core_thesis": core_thesis,
+            "contrarian_view": contrarian_view,
             "positions": positions,
             "observables": observables,
             "sources": sources,
@@ -602,6 +662,10 @@ def append_merge(claim_id: str, payload: MergeAppendRequest) -> Thesis:
     )
     save_thesis(updated)
     extras: list[str] = []
+    if payload.append_core_thesis and core_thesis != thesis.core_thesis:
+        extras.append("core thesis")
+    if payload.append_contrarian_view and contrarian_view != thesis.contrarian_view:
+        extras.append("bear case")
     if added_tickers:
         extras.append(f"tickers {', '.join(added_tickers)}")
     if added_observables:

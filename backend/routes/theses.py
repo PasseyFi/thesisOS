@@ -243,12 +243,30 @@ def patch_thesis(slug: str, payload: ThesisPatch) -> Thesis:
     updates: dict[str, object] = {"updated_at": now}
     notes: list[str] = []
 
+    if payload.title is not None:
+        title = payload.title.strip()
+        if not title:
+            raise HTTPException(status_code=400, detail="Title cannot be empty")
+        updates["title"] = title
+        notes.append("title")
+
     if payload.core_thesis is not None:
         core = payload.core_thesis.strip()
         if not core:
             raise HTTPException(status_code=400, detail="Core thesis cannot be empty")
         updates["core_thesis"] = core
         notes.append("core thesis")
+
+    if payload.contrarian_view is not None:
+        bear = payload.contrarian_view.strip()
+        if not bear:
+            raise HTTPException(status_code=400, detail="Bear case cannot be empty")
+        updates["contrarian_view"] = bear
+        notes.append("bear case")
+
+    if payload.pre_mortem is not None:
+        updates["pre_mortem"] = payload.pre_mortem.strip()
+        notes.append("pre-mortem")
 
     if payload.theme_tags is not None:
         updates["theme_tags"] = normalize_theme_tags(payload.theme_tags) or thesis.theme_tags

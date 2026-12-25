@@ -12,7 +12,7 @@ import type { ChartSeries, ThesisCharts } from "../types";
 
 const SERIES_COLORS = ["#60A5FA", "#34D399", "#FBBF24", "#F87171", "#9AA3B2"];
 
-interface VisualBriefProps {
+interface ChartPanelProps {
   charts: ThesisCharts | null;
   loading: boolean;
 }
@@ -50,7 +50,7 @@ function SeriesChart({
         <h4 className="text-sm font-medium">{title}</h4>
         {thresholdLabel ? <p className="mono text-[11px] text-muted">{thresholdLabel}</p> : null}
       </div>
-      <div className="h-52 w-full border border-line bg-paper px-2 py-2">
+      <div className="h-[300px] min-h-[300px] w-full border border-line bg-paper px-2 py-2">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="var(--color-line)" vertical={false} />
@@ -104,26 +104,41 @@ function SeriesChart({
   );
 }
 
-export function VisualBrief({ charts, loading }: VisualBriefProps) {
+export function ThesisSupportChart({ charts, loading }: ChartPanelProps) {
   if (loading) {
-    return <p className="text-sm text-muted">Loading visual brief…</p>;
+    return <p className="text-sm text-muted">Loading thesis chart…</p>;
   }
-  if (!charts) {
-    return <p className="text-sm text-muted">Visual brief unavailable.</p>;
+  if (!charts?.context) {
+    return <p className="text-sm text-muted">No supporting chart for this thesis.</p>;
   }
   return (
+    <div>
+      <SeriesChart
+        title={charts.context.title}
+        seriesList={charts.context.series}
+        threshold={charts.context.threshold}
+        thresholdLabel={charts.context.threshold_label}
+      />
+      {charts.context.note ? <p className="mt-2 text-sm text-muted">{charts.context.note}</p> : null}
+    </div>
+  );
+}
+
+export function LegsChart({ charts, loading }: ChartPanelProps) {
+  if (loading) {
+    return <p className="text-sm text-muted">Loading legs chart…</p>;
+  }
+  if (!charts) {
+    return <p className="text-sm text-muted">Legs chart unavailable.</p>;
+  }
+  return <SeriesChart title="Legs, rebased to 100" seriesList={charts.legs} />;
+}
+
+export function VisualBrief({ charts, loading }: ChartPanelProps) {
+  return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <SeriesChart title="Legs, rebased to 100" seriesList={charts.legs} />
-      {charts.context ? (
-        <SeriesChart
-          title={charts.context.title}
-          seriesList={charts.context.series}
-          threshold={charts.context.threshold}
-          thresholdLabel={charts.context.threshold_label}
-        />
-      ) : (
-        <p className="text-sm text-muted">No context series for this thesis.</p>
-      )}
+      <LegsChart charts={charts} loading={loading} />
+      <ThesisSupportChart charts={charts} loading={loading} />
     </div>
   );
 }

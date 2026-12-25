@@ -48,7 +48,10 @@ def test_canonical_claim_shape_still_validates() -> None:
                 "title": "Uranium term deficit",
                 "core_thesis": "Reactor restarts are tightening term uranium contracting.",
                 "contrarian_view": "Spot can stay loose while term tightens.",
-                "tickers": ["CCJ", "URA"],
+                "tickers": [
+                    {"ticker": "CCJ", "direction": "long"},
+                    {"ticker": "URA", "direction": "short"},
+                ],
                 "timeframe": "6-12 months",
                 "theme_tags": ["Uranium", "nuclear fuel"],
                 "suggested_observables": ["CCJ holds above the term-price breakout"],
@@ -56,7 +59,10 @@ def test_canonical_claim_shape_still_validates() -> None:
         ]
     }
     envelope = ClaimsEnvelope.model_validate(coerce_claims_envelope(payload, "note", META))
-    assert envelope.claims[0].tickers == ["CCJ", "URA"]
+    assert [(item.ticker, item.direction) for item in envelope.claims[0].tickers] == [
+        ("CCJ", "long"),
+        ("URA", "short"),
+    ]
     assert envelope.claims[0].market == "Commodities"
     assert envelope.claims[0].suggested_observables[0].description == "CCJ holds above the term-price breakout"
     assert envelope.claims[0].theme_tags == ["uranium", "nuclear-fuel"]

@@ -6,6 +6,7 @@ Raw OHLCV candles are never sent to an LLM.
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
@@ -20,6 +21,7 @@ from backend.models import (
     PriceBar,
     RangeGauge,
     Thesis,
+    ThesisChartSpec,
     ThesisCharts,
     TickerSnapshot,
 )
@@ -431,6 +433,7 @@ _COMMODITY_MACRO = {
     "brent": "BRENT",
 }
 _BOND_TICKERS = {"TLT", "IEF", "SHY", "IEI", "TLH", "TBT", "TMF", "EDV", "GOVT", "VGIT", "VGLT"}
+_FORMULA_TOKEN = re.compile(r"^[A-Z0-9^][A-Z0-9.^:=\-]{0,20}$")
 
 
 def rebase_points(history: MarketHistory) -> list[ChartPoint]:
@@ -528,8 +531,140 @@ def _ratio_series(left: MarketHistory, right: MarketHistory, label: str) -> Char
     return ChartSeries(ticker=label, label=label, points=points, last=points[-1].value)
 
 
+def parse_chart_formula(formula: str) -> tuple[str, list[str]]:
+    """Parse a yfinance-fetchable chart formula: TICKER, A,B, or A/B."""
+    raw = (formula or "").strip().upper()
+    if not raw:
+        return "", []
+    compact = re.sub(r"\s+", "", raw)
+    if compact.count("/") == 1:
+        left, right = compact.split("/", 1)
+        if _FORMULA_TOKEN.match(left) and _FORMULA_TOKEN.match(right) and left != right:
+            return "ratio", [left, right]
+        return "", []
+    if "/" in compact:
+        return "", []
+    tokens: list[str] = []
+    for part in re.split(r"[,;]+", raw):
+        token = part.strip()
+        if not token:
+            continue
+        if not _FORMULA_TOKEN.match(token):
+            return "", []
+        if token not in tokens:
+            tokens.append(token)
+        if len(tokens) > 4:
+            return "", []
+    if not tokens:
+        return "", []
+    return "series", tokens
+
+
+def fallback_chart_spec(thesis: Thesis) -> ThesisChartSpec:
+    """Heuristic chart spec used when the IC draft omits a fetchable formula."""
+    macro = _macro_symbol(thesis)
+    if macro:
+        return ThesisChartSpec(
+            title=f"{macro} ({resolve_symbol(macro)}) 6M",
+            formula=macro,
+            rebase=False,
+            note="Macro factor behind the thesis.",
+        )
+    pair = _relative_pair(thesis)
+    if pair:
+        return ThesisChartSpec(
+            title=f"{pair[0]} / {pair[1]}",
+            formula=f"{pair[0]}/{pair[1]}",
+            rebase=True,
+            note="Relative strength of the thesis expression.",
+        )
+    tickers = _thesis_tickers(thesis)
+    primary = tickers[0] if tickers else "SPY"
+    if primary == "SPY":
+        return ThesisChartSpec(title="SPY 6M", formula="SPY", rebase=True, note="")
+    return ThesisChartSpec(
+        title=f"{primary} / SPY",
+        formula=f"{primary}/SPY",
+        rebase=True,
+        note="Primary expression versus the equity benchmark.",
+    )
+
+
+def _default_rebase(kind: str, tokens: list[str]) -> bool:
+    if kind == "ratio" or len(tokens) > 1:
+        return True
+    token = tokens[0]
+    return not (token in MACRO_ALIASES or token.startswith("^") or "=" in token)
+
+
+def chart_from_spec(thesis: Thesis, spec: ThesisChartSpec) -> MacroContextChart | None:
+    """Build a thesis-support chart from a stored formula. Never sends prices to an LLM."""
+    kind, tokens = parse_chart_formula(spec.formula)
+    if not tokens:
+        return None
+    title = spec.title.strip() or spec.formula.strip()
+    rebase = spec.rebase if spec.rebase is not None else _default_rebase(kind, tokens)
+    if kind == "ratio":
+        left = get_price_history(tokens[0])
+        right = get_price_history(tokens[1])
+        label = f"{tokens[0]} / {tokens[1]}"
+        series = _ratio_series(left, right, label)
+        if not series.points:
+            return None
+        return MacroContextChart(
+            kind="thesis",
+            title=title,
+            series=[series],
+            note=spec.note,
+        )
+    series_list = [
+        item
+        for item in (_series_from_history(token, get_price_history(token), rebase=rebase) for token in tokens)
+        if item.points
+    ]
+    if not series_list:
+        return None
+    threshold = None
+    threshold_label = ""
+    if len(tokens) == 1 and tokens[0] in MACRO_ALIASES:
+        threshold, threshold_label = _macro_threshold(thesis, tokens[0])
+    return MacroContextChart(
+        kind="thesis",
+        title=title,
+        series=series_list,
+        threshold=threshold,
+        threshold_label=threshold_label,
+        note=spec.note,
+    )
+
+
+def _heuristic_context(thesis: Thesis) -> MacroContextChart | None:
+    tickers = _thesis_tickers(thesis)
+    macro = _macro_symbol(thesis)
+    if macro:
+        threshold, threshold_label = _macro_threshold(thesis, macro)
+        return MacroContextChart(
+            kind="macro",
+            title=f"{macro} ({resolve_symbol(macro)}) 6M",
+            series=[_series_from_history(macro, get_price_history(macro), rebase=False)],
+            threshold=threshold,
+            threshold_label=threshold_label,
+        )
+    pair = _relative_pair(thesis)
+    if pair and not any(ticker in _BOND_TICKERS for ticker in tickers):
+        left = get_price_history(pair[0])
+        right = get_price_history(pair[1])
+        label = f"{pair[0]} / {pair[1]}"
+        return MacroContextChart(
+            kind="relative_strength",
+            title=f"Relative strength {label}",
+            series=[_ratio_series(left, right, label)],
+        )
+    return None
+
+
 def build_thesis_charts(thesis: Thesis) -> ThesisCharts:
-    """Return rebased leg series, a context chart, and 52-week range gauges."""
+    """Return rebased leg series, a thesis-support chart, and 52-week range gauges."""
     tickers = _thesis_tickers(thesis)
     leg_tickers = list(tickers)
     if "SPY" not in leg_tickers:
@@ -537,27 +672,10 @@ def build_thesis_charts(thesis: Thesis) -> ThesisCharts:
     legs = [_series_from_history(ticker, get_price_history(ticker), rebase=True) for ticker in leg_tickers]
 
     context: MacroContextChart | None = None
-    macro = _macro_symbol(thesis)
-    if macro:
-        threshold, threshold_label = _macro_threshold(thesis, macro)
-        context = MacroContextChart(
-            kind="macro",
-            title=f"{macro} ({resolve_symbol(macro)}) 6M",
-            series=[_series_from_history(macro, get_price_history(macro), rebase=False)],
-            threshold=threshold,
-            threshold_label=threshold_label,
-        )
-    else:
-        pair = _relative_pair(thesis)
-        if pair and not any(ticker in _BOND_TICKERS for ticker in tickers):
-            left = get_price_history(pair[0])
-            right = get_price_history(pair[1])
-            label = f"{pair[0]} / {pair[1]}"
-            context = MacroContextChart(
-                kind="relative_strength",
-                title=f"Relative strength {label}",
-                series=[_ratio_series(left, right, label)],
-            )
+    if thesis.thesis_chart and thesis.thesis_chart.formula:
+        context = chart_from_spec(thesis, thesis.thesis_chart)
+    if context is None:
+        context = _heuristic_context(thesis)
 
     ranges: list[RangeGauge] = []
     for ticker in tickers:

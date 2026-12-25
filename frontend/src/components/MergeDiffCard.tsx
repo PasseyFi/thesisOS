@@ -32,7 +32,9 @@ export function MergeDiffCard({ claim, busy, onCreate, onMerge, onDiscard }: Mer
       <dl className="mt-3 grid gap-2 text-sm md:grid-cols-2">
         <div>
           <dt className="text-xs uppercase tracking-wide text-muted">Tickers</dt>
-          <dd className="mono">{claim.tickers.join(", ") || "—"}</dd>
+          <dd className="mono">
+            {claim.tickers.map((item) => `${item.ticker} ${item.direction}`).join(", ") || "—"}
+          </dd>
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide text-muted">Timeframe</dt>
