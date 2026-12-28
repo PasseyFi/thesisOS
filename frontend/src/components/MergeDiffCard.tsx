@@ -4,6 +4,7 @@ import { btnOutline, btnPrimary } from "../ui";
 interface MergeDiffCardProps {
   claim: InboxClaim;
   busy: boolean;
+  sourceCount?: number;
   onCreate: () => void;
   onMerge: () => void;
   onDiscard: () => void;
@@ -13,7 +14,14 @@ function kindLabel(kind: InboxClaim["suggested_observables"][number]["kind"]): s
   return kind === "entry" ? "Entry" : "Exit";
 }
 
-export function MergeDiffCard({ claim, busy, onCreate, onMerge, onDiscard }: MergeDiffCardProps) {
+export function MergeDiffCard({
+  claim,
+  busy,
+  sourceCount,
+  onCreate,
+  onMerge,
+  onDiscard,
+}: MergeDiffCardProps) {
   const pending = claim.triage_status === "pending";
 
   return (
@@ -21,12 +29,26 @@ export function MergeDiffCard({ claim, busy, onCreate, onMerge, onDiscard }: Mer
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-[0.14em] text-muted">{claim.source_title}</p>
+          {claim.url ? (
+            /^https?:\/\//i.test(claim.url) ? (
+              <a className="mt-1 block text-xs text-slate underline" href={claim.url} target="_blank" rel="noreferrer">
+                {claim.url}
+              </a>
+            ) : (
+              <p className="mt-1 text-xs text-muted">{claim.url}</p>
+            )
+          ) : null}
           <h3 className="text-lg font-semibold tracking-tight">{claim.title}</h3>
         </div>
         <span className="border border-line px-2 py-1 text-xs uppercase tracking-wide text-muted">
           {claim.market}
         </span>
       </div>
+      {sourceCount && sourceCount > 1 ? (
+        <p className="mt-2 text-xs uppercase tracking-wide text-muted">
+          Merged from {sourceCount} extracted theses
+        </p>
+      ) : null}
       <p className="mt-3 text-sm leading-6">{claim.core_thesis}</p>
       <p className="mt-2 text-sm text-muted">{claim.contrarian_view}</p>
       <dl className="mt-3 grid gap-2 text-sm md:grid-cols-2">

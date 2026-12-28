@@ -42,6 +42,10 @@ BASE_COLLECTIONS: dict[str, list[dict[str, Any]]] = {
         {"name": "claim_id", "type": "text", "required": True},
         {"name": "data", "type": "json", "required": True, "maxSize": 2_000_000},
     ],
+    "aggregations": [
+        {"name": "user_id", "type": "text", "required": True},
+        {"name": "data", "type": "json", "required": True, "maxSize": 2_000_000},
+    ],
     "routines": [
         {"name": "user_id", "type": "text", "required": True},
         {"name": "routine_id", "type": "text", "required": True},
@@ -58,6 +62,7 @@ BASE_COLLECTIONS: dict[str, list[dict[str, Any]]] = {
 COLLECTION_INDEXES: dict[str, list[str]] = {
     "theses": ["CREATE UNIQUE INDEX idx_theses_user_slug ON theses (user_id, slug)"],
     "inbox_claims": ["CREATE UNIQUE INDEX idx_inbox_user_claim ON inbox_claims (user_id, claim_id)"],
+    "aggregations": ["CREATE UNIQUE INDEX idx_aggregations_user ON aggregations (user_id)"],
     "routines": ["CREATE UNIQUE INDEX idx_routines_user_routine ON routines (user_id, routine_id)"],
     "workspaces": ["CREATE UNIQUE INDEX idx_workspaces_user_slug ON workspaces (user_id, slug)"],
 }

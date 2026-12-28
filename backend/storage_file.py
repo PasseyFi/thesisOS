@@ -19,6 +19,7 @@ from backend.models import (
     AppSettings,
     ChangelogEntry,
     ChatMessage,
+    AggregationBook,
     InboxClaim,
     Portfolio,
     Routine,
@@ -49,6 +50,10 @@ def theses_dir() -> Path:
 
 def inbox_dir() -> Path:
     return _root() / "inbox"
+
+
+def aggregation_path() -> Path:
+    return _root() / "aggregation.json"
 
 
 def portfolio_path() -> Path:
@@ -261,6 +266,20 @@ def save_inbox_claim(claim: InboxClaim) -> None:
     ensure_layout()
     payload = json.dumps(claim.model_dump(), indent=2, ensure_ascii=False) + "\n"
     _atomic_write_text(inbox_dir() / f"{claim.id}.json", payload)
+
+
+def load_aggregation_book() -> AggregationBook:
+    path = aggregation_path()
+    if not path.is_file():
+        return AggregationBook()
+    raw = json.loads(_read_text(path))
+    return AggregationBook.model_validate(raw)
+
+
+def save_aggregation_book(book: AggregationBook) -> None:
+    ensure_layout()
+    payload = json.dumps(book.model_dump(), indent=2, ensure_ascii=False) + "\n"
+    _atomic_write_text(aggregation_path(), payload)
 
 
 def save_source_text(slug: str, filename: str, content: str) -> Path:

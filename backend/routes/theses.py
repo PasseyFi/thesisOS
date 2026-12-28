@@ -69,6 +69,13 @@ def _load(slug: str) -> Thesis:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+def _owned(slug: str) -> Thesis:
+    try:
+        return load_thesis(slug)
+    except StorageError as exc:
+        raise HTTPException(status_code=404, detail=f"Unknown thesis {slug}") from exc
+
+
 def _sync_portfolio(thesis: Thesis, now: str) -> Portfolio:
     portfolio = load_portfolio()
     size = round(sum(position.size_pct for position in thesis.positions), 4)
@@ -78,7 +85,13 @@ def _sync_portfolio(thesis: Thesis, now: str) -> Portfolio:
     invested = round(sum(row.size_pct for row in allocations), 4)
     if invested > 100.0001:
         raise HTTPException(status_code=400, detail="Portfolio allocations exceed 100%")
-    updated = Portfolio(cash_pct=round(100.0 - invested, 4), allocations=allocations, updated_at=now)
+    updated = portfolio.model_copy(
+        update={
+            "cash_pct": round(100.0 - invested, 4),
+            "allocations": allocations,
+            "updated_at": now,
+        }
+    )
     save_portfolio(updated)
     return updated
 
@@ -174,7 +187,7 @@ def get_public_dossier(slug: str) -> PublicThesisDossier:
 
 @router.get("/{slug}", response_model=Thesis)
 def get_thesis(slug: str) -> Thesis:
-    return _load(slug)
+    return _owned(slug)
 
 
 @router.get("/{slug}/changelog", response_model=list[ChangelogEntry])
@@ -238,7 +251,7 @@ def _normalize_observables(slug: str, incoming: list[Observable], existing: list
 
 @router.patch("/{slug}", response_model=Thesis)
 def patch_thesis(slug: str, payload: ThesisPatch) -> Thesis:
-    thesis = _load(slug)
+    thesis = _owned(slug)
     now = _now()
     updates: dict[str, object] = {"updated_at": now}
     notes: list[str] = []
@@ -317,7 +330,7 @@ def patch_thesis(slug: str, payload: ThesisPatch) -> Thesis:
 
 @router.post("/{slug}/red-team", response_model=RedTeamReport)
 def run_red_team(slug: str) -> RedTeamReport:
-    thesis = _load(slug)
+    thesis = _owned(slug)
     try:
         report = stress_test_thesis(thesis)
     except LLMError as exc:
@@ -352,7 +365,7 @@ def run_red_team(slug: str) -> RedTeamReport:
 
 @router.post("/{slug}/risk-check", response_model=RiskPMReport)
 def run_risk_check(slug: str) -> RiskPMReport:
-    thesis = _load(slug)
+    thesis = _owned(slug)
     try:
         report = evaluate_portfolio_fit(thesis, load_portfolio())
     except LLMError as exc:
@@ -369,7 +382,7 @@ def run_risk_check(slug: str) -> RiskPMReport:
 
 @router.post("/{slug}/watchtower", response_model=WatchtowerReport)
 def run_watchtower(slug: str) -> WatchtowerReport:
-    thesis = _load(slug)
+    thesis = _owned(slug)
     consume_hosted_run()
     try:
         report = interrogate_thesis(thesis)
@@ -389,7 +402,7 @@ def run_watchtower(slug: str) -> WatchtowerReport:
 
 @router.post("/{slug}/build-ic-case", response_model=Thesis)
 def post_build_ic_case(slug: str) -> Thesis:
-    thesis = _load(slug)
+    thesis = _owned(slug)
     consume_hosted_run()
     try:
         built = build_ic_case(thesis)
@@ -420,7 +433,7 @@ def post_build_ic_case(slug: str) -> Thesis:
 
 @router.post("/{slug}/size", response_model=Thesis)
 def size_thesis(slug: str, payload: SizeRequest) -> Thesis:
-    thesis = _load(slug)
+    thesis = _owned(slug)
     now = _now()
     by_ticker = {position.ticker.upper(): position for position in payload.positions}
     positions = []
@@ -506,7 +519,7 @@ def fork_thesis(slug: str) -> Thesis:
 
 @router.post("/{slug}/close", response_model=Thesis)
 def close_thesis(slug: str, payload: CloseRequest) -> Thesis:
-    thesis = _load(slug)
+    thesis = _owned(slug)
     now = _now()
     closed = thesis.model_copy(
         update={

@@ -27,7 +27,7 @@ def isolated_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     shutil.copytree(
         SEED_DATA,
         dest,
-        ignore=shutil.ignore_patterns("settings.json", "routines.json"),
+        ignore=shutil.ignore_patterns("settings.json", "routines.json", "aggregation.json"),
     )
     monkeypatch.setenv("THESISOS_DATA_DIR", str(dest))
     monkeypatch.setenv("DEMO_MODE", "true")

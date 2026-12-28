@@ -543,6 +543,7 @@ def seed() -> None:
                 PortfolioAllocation(thesis_slug="copper-structural-deficit", size_pct=20.0),
                 PortfolioAllocation(thesis_slug="us-curve-steepener", size_pct=24.0),
             ],
+            nav=100_000.0,
             updated_at="2026-12-18T21:10:00Z",
         )
     )

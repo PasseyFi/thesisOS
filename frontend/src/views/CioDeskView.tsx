@@ -1,12 +1,15 @@
+import { Check, Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   buildIcCase,
   closeThesis,
   exportDossierUrl,
   getChangelog,
+  getPortfolio,
   getTheses,
   getThesisCharts,
   patchThesis,
+  sizeThesis,
   runRiskCheck,
   runWatchtower,
 } from "../api";
@@ -18,8 +21,11 @@ import { RunBadge } from "../components/RunBadge";
 import { ThesisChatDrawer } from "../components/ThesisChatDrawer";
 import { LegsChart, ThesisSupportChart } from "../components/VisualBrief";
 import { requireHostedSignIn } from "../session";
+import { ASSET_CATEGORIES, inferAssetCategory } from "../category";
+import { DEFAULT_BOOK_NAV, formatShares, formatTargetSize, targetShares } from "../size";
 import { btnDanger, btnOutline, btnPrimary, btnSm, field, textarea } from "../ui";
 import type {
+  AssetCategory,
   ChangelogEntry,
   CloseStatus,
   Direction,
@@ -45,13 +51,20 @@ function isOpen(thesis: Thesis): boolean {
 }
 
 interface CioDeskViewProps {
+  canMutate?: boolean;
   focusSlug?: string | null;
   onSelectSlug?: (slug: string) => void;
   onBack?: () => void;
   onAddThesis?: () => void;
 }
 
-export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesis }: CioDeskViewProps) {
+export function CioDeskView({
+  canMutate = true,
+  focusSlug = null,
+  onSelectSlug,
+  onBack,
+  onAddThesis,
+}: CioDeskViewProps) {
   const [theses, setTheses] = useState<Thesis[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("active");
@@ -77,10 +90,14 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
   const [newObservableKind, setNewObservableKind] = useState<ObservableKind>("invalidation");
   const [newObservableText, setNewObservableText] = useState("");
   const [editingTickers, setEditingTickers] = useState(false);
+  const [editingSizeTicker, setEditingSizeTicker] = useState<string | null>(null);
+  const [sizeDraft, setSizeDraft] = useState("");
   const [tickerDraft, setTickerDraft] = useState<Position[]>([]);
+  const [bookNav, setBookNav] = useState(DEFAULT_BOOK_NAV);
   const [newTicker, setNewTicker] = useState("");
   const [newTickerSide, setNewTickerSide] = useState<Direction>("long");
   const [newTickerRole, setNewTickerRole] = useState("");
+  const [newTickerCategory, setNewTickerCategory] = useState<AssetCategory>("misc");
   const [buildStep, setBuildStep] = useState<string | null>(null);
   const [charts, setCharts] = useState<ThesisCharts | null>(null);
   const [chartsLoading, setChartsLoading] = useState(false);
@@ -123,6 +140,12 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
   }
 
   useEffect(() => {
+    getPortfolio()
+      .then((portfolio) => setBookNav(portfolio.nav || DEFAULT_BOOK_NAV))
+      .catch(() => setBookNav(DEFAULT_BOOK_NAV));
+  }, [selected?.updated_at]);
+
+  useEffect(() => {
     refreshBook(focusSlug ?? undefined)
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : "Failed to load the book");
@@ -149,6 +172,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
     setEditingTags(false);
     setEditingObservables(false);
     setEditingTickers(false);
+    setEditingSizeTicker(null);
     setNewObservableText("");
     setNewTicker("");
     setNewTickerRole("");
@@ -219,6 +243,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
   }
 
   async function savePatch(payload: Parameters<typeof patchThesis>[1]): Promise<boolean> {
+    if (!requireHostedSignIn() || !canMutate) return false;
     if (!selected) return false;
     setBusy(true);
     setError(null);
@@ -641,7 +666,7 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                       </span>
                     ) : null}
                   </div>
-                  {editingTickers ? null : (
+                  {editingTickers || !canMutate ? null : (
                     <button
                       type="button"
                       className="border border-line px-2 py-0.5 text-xs text-muted"
@@ -667,11 +692,12 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                   <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
                     <tr>
                       <th className="px-3 py-2">Ticker</th>
+                      <th className="px-3 py-2">Category</th>
                       <th className="px-3 py-2">Leg</th>
                       <th className="px-3 py-2">Side</th>
                       <th className="px-3 py-2">Role</th>
                       <th className="px-3 py-2">52w range</th>
-                      <th className="px-3 py-2">Size</th>
+                      <th className="px-3 py-2">Target size</th>
                       {editingTickers ? <th className="px-3 py-2"> </th> : null}
                     </tr>
                   </thead>
@@ -679,6 +705,30 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                     {(editingTickers ? tickerDraft : selected.positions).map((position) => (
                       <tr key={position.ticker} className="border-t border-line">
                         <td className="mono px-3 py-2">{position.ticker}</td>
+                        <td className="px-3 py-2">
+                          {editingTickers ? (
+                            <select
+                              className={field}
+                              value={position.category ?? "misc"}
+                              onChange={(event) => {
+                                const category = event.target.value as AssetCategory;
+                                setTickerDraft((rows) =>
+                                  rows.map((item) =>
+                                    item.ticker === position.ticker ? { ...item, category } : item,
+                                  ),
+                                );
+                              }}
+                            >
+                              {ASSET_CATEGORIES.map((category) => (
+                                <option key={category} value={category}>
+                                  {category}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="capitalize">{position.category ?? "misc"}</span>
+                          )}
+                        </td>
                         <td className="px-3 py-2">
                           <span className="border border-line px-2 py-0.5 text-[11px] uppercase tracking-wide text-muted">
                             {position.leg_type ?? "primary"}
@@ -694,7 +744,114 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                         <td className="px-3 py-2">
                           <RangeGaugeBar gauge={charts?.ranges.find((item) => item.ticker === position.ticker)} />
                         </td>
-                        <td className="mono px-3 py-2">{position.size_pct.toFixed(1)}%</td>
+                        <td className="mono px-3 py-2">
+                          {editingTickers || editingSizeTicker === position.ticker ? (
+                            <div className="flex items-center gap-2">
+                              <input
+                                className={`mono w-20 ${field}`}
+                                type="number"
+                                min={0}
+                                step={0.1}
+                                value={
+                                  editingSizeTicker === position.ticker ? sizeDraft : String(position.size_pct)
+                                }
+                                onChange={(event) => {
+                                  const next = event.target.value;
+                                  if (editingSizeTicker === position.ticker) {
+                                    setSizeDraft(next);
+                                    return;
+                                  }
+                                  const sizePct = Number(next);
+                                  setTickerDraft((rows) =>
+                                    rows.map((item) =>
+                                      item.ticker === position.ticker
+                                        ? { ...item, size_pct: Number.isFinite(sizePct) ? sizePct : 0 }
+                                        : item,
+                                    ),
+                                  );
+                                }}
+                              />
+                              <span className="text-muted">
+                                {(() => {
+                                  const sizePct =
+                                    editingSizeTicker === position.ticker
+                                      ? Number(sizeDraft)
+                                      : position.size_pct;
+                                  const shares = targetShares(
+                                    Number.isFinite(sizePct) ? sizePct : 0,
+                                    charts?.ranges.find((item) => item.ticker === position.ticker)?.price,
+                                    bookNav,
+                                  );
+                                  return shares == null ? "" : `(${formatShares(shares)} sh)`;
+                                })()}
+                              </span>
+                              {editingSizeTicker === position.ticker ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink"
+                                    aria-label={`Save ${position.ticker} target size`}
+                                    disabled={busy}
+                                    onClick={() => {
+                                      if (!selected || !requireHostedSignIn() || !canMutate) return;
+                                      const parsed = Number(sizeDraft);
+                                      if (!Number.isFinite(parsed) || parsed < 0) {
+                                        setError("Target size cannot be negative.");
+                                        return;
+                                      }
+                                      const positions = selected.positions.map((item) =>
+                                        item.ticker === position.ticker ? { ...item, size_pct: parsed } : item,
+                                      );
+                                      setBusy(true);
+                                      setError(null);
+                                      void sizeThesis(selected.slug, { positions })
+                                        .then(() => refreshBook(selected.slug))
+                                        .then(() => setEditingSizeTicker(null))
+                                        .catch((err: unknown) => {
+                                          setError(err instanceof Error ? err.message : "Size update failed");
+                                        })
+                                        .finally(() => setBusy(false));
+                                    }}
+                                  >
+                                    <Check size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink"
+                                    aria-label={`Cancel ${position.ticker} target size`}
+                                    onClick={() => setEditingSizeTicker(null)}
+                                  >
+                                    <X size={14} />
+                                  </button>
+                                </>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <span>
+                                {formatTargetSize(
+                                  position.size_pct,
+                                  charts?.ranges.find((item) => item.ticker === position.ticker)?.price,
+                                  bookNav,
+                                )}
+                              </span>
+                              {canMutate ? (
+                                <button
+                                  type="button"
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink"
+                                  aria-label={`Edit ${position.ticker} target size`}
+                                  onClick={() => {
+                                    if (!requireHostedSignIn()) return;
+                                    setEditingSizeTicker(position.ticker);
+                                    setSizeDraft(String(position.size_pct));
+                                  }}
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                              ) : null}
+                            </div>
+                          )}
+                        </td>
                         {editingTickers ? (
                           <td className="px-3 py-2">
                             <button
@@ -718,7 +875,11 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                       <input
                         className={`mono w-24 ${field}`}
                         value={newTicker}
-                        onChange={(event) => setNewTicker(event.target.value.toUpperCase())}
+                        onChange={(event) => {
+                          const ticker = event.target.value.toUpperCase();
+                          setNewTicker(ticker);
+                          setNewTickerCategory(inferAssetCategory(ticker));
+                        }}
                         placeholder="TICKER"
                       />
                       <select
@@ -728,6 +889,17 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                       >
                         <option value="long">long</option>
                         <option value="short">short</option>
+                      </select>
+                      <select
+                        className={field}
+                        value={newTickerCategory}
+                        onChange={(event) => setNewTickerCategory(event.target.value as AssetCategory)}
+                      >
+                        {ASSET_CATEGORIES.map((category) => (
+                          <option key={category} value={category}>
+                            {category}
+                          </option>
+                        ))}
                       </select>
                       <input
                         className={`min-w-[12rem] flex-1 ${field}`}
@@ -756,10 +928,12 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                               invalidation_price: null,
                               leg_type: "primary",
                               rationale: "",
+                              category: newTickerCategory,
                             },
                           ]);
                           setNewTicker("");
                           setNewTickerRole("");
+                          setNewTickerCategory("misc");
                         }}
                       >
                         Add
@@ -1052,6 +1226,20 @@ export function CioDeskView({ focusSlug = null, onSelectSlug, onBack, onAddThesi
                         <p className="mono mt-1 text-[11px] text-muted">
                           {source.author} · {source.source_type} · {source.date} · {source.stance}
                         </p>
+                        {source.url ? (
+                          /^https?:\/\//i.test(source.url) ? (
+                            <a
+                              className="mt-1 block text-xs text-slate underline"
+                              href={source.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {source.url}
+                            </a>
+                          ) : (
+                            <p className="mt-1 text-xs text-muted">{source.url}</p>
+                          )
+                        ) : null}
                         <p className="mt-1 text-sm">{source.summary}</p>
                       </li>
                     ))}

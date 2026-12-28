@@ -15,7 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from backend.auth import hosted_auth_middleware
 from backend.config import ROOT_DIR, cors_origins, hosted_mode, scheduler_disabled, storage_backend
 from backend.llm import QuotaExhausted
-from backend.routes import chat, inbox, me, portfolio, public, routines, settings, theses, workspaces
+from backend.routes import aggregation, chat, inbox, me, portfolio, public, routines, settings, theses, workspaces
 from backend.scheduler import start_scheduler, stop_scheduler
 from backend.showcase import seed_showcase_data
 from backend.storage import ensure_layout, load_routines_file
@@ -63,6 +63,7 @@ async def quota_exhausted_handler(_request, _exc: QuotaExhausted) -> JSONRespons
 
 
 app.include_router(inbox.router)
+app.include_router(aggregation.router)
 app.include_router(theses.router)
 app.include_router(chat.router)
 app.include_router(portfolio.router)

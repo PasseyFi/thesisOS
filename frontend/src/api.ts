@@ -4,6 +4,9 @@ import type {
   ChangelogEntry,
   CioAlert,
   CloseRequest,
+  AggregatedClaim,
+  AggregationBook,
+  AggregationResult,
   InboxClaim,
   IngestRequest,
   IngestResult,
@@ -12,6 +15,7 @@ import type {
   ApplySizingRequest,
   Portfolio,
   PortfolioLive,
+  PortfolioUpdate,
   PortfolioRiskReport,
   RedTeamReport,
   ResearchMemo,
@@ -123,6 +127,13 @@ export function getPortfolio(): Promise<Portfolio> {
   return request<Portfolio>("/api/portfolio");
 }
 
+export function patchPortfolio(payload: PortfolioUpdate): Promise<Portfolio> {
+  return request<Portfolio>("/api/portfolio", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function getPortfolioLive(refresh = false): Promise<PortfolioLive> {
   const query = refresh ? "?refresh=true" : "";
   return request<PortfolioLive>(`/api/portfolio/live${query}`);
@@ -184,6 +195,29 @@ export function mergeClaim(claimId: string, payload: MergeAppendRequest): Promis
 
 export function discardClaim(claimId: string): Promise<InboxClaim> {
   return request<InboxClaim>(`/api/inbox/${claimId}/discard`, { method: "POST" });
+}
+
+export function getAggregation(): Promise<AggregationBook> {
+  return request<AggregationBook>("/api/aggregation");
+}
+
+export function runAggregation(): Promise<AggregationResult> {
+  return request<AggregationResult>("/api/aggregation/run", { method: "POST" });
+}
+
+export function createThesisFromAggregatedClaim(claimId: string): Promise<Thesis> {
+  return request<Thesis>(`/api/aggregation/${claimId}/create`, { method: "POST" });
+}
+
+export function mergeAggregatedClaim(claimId: string, payload: MergeAppendRequest): Promise<Thesis> {
+  return request<Thesis>(`/api/aggregation/${claimId}/merge`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function discardAggregatedClaim(claimId: string): Promise<AggregatedClaim> {
+  return request<AggregatedClaim>(`/api/aggregation/${claimId}/discard`, { method: "POST" });
 }
 
 export function runRedTeam(slug: string): Promise<RedTeamReport> {

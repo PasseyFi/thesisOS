@@ -26,7 +26,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: "5. Manage risk across the book",
-    body: "Risk is book-level, not thesis-level. Overview measures realized vol, correlation, concentration, and stress tests, then recommends weights against a target vol. Apply sizing only after you review the proposal.",
+    body: "Risk is book-level, not thesis-level. Overview measures realized vol, correlation, concentration, and stress tests, then suggests weights against a target vol. You review the suggested targets and set size yourself.",
   },
   {
     title: "6. Monitor and close",
@@ -60,7 +60,7 @@ export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPort
       </div>
 
       <section className="mt-6 rounded-xl bg-surface p-4 ring-1 ring-ink/10">
-        <h3 className="text-base">Three ways a thesis enters the book</h3>
+        <h3 className="text-base">Four ways a thesis enters the book</h3>
         <ul className="mt-3 space-y-3 text-sm leading-6">
           <li>
             <span className="font-medium">Shared.</span> The thesis library lists public theses. Open one to read the
@@ -74,6 +74,11 @@ export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPort
             <span className="font-medium">Extracted from content.</span> Paste a transcript, letter, or post and extract
             theses from external content. The Analyst Desk extracts candidate theses. You create a new private thesis,
             merge into a running thesis, or discard.
+          </li>
+          <li>
+            <span className="font-medium">Aggregated from extracts.</span> After several related extracts exist, run
+            Aggregated theses. The Analyst Desk clusters overlapping claims into baskets and writes an overview of the
+            situation. You still create, merge, or discard each aggregated thesis.
           </li>
         </ul>
       </section>

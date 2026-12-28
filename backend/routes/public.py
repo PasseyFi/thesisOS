@@ -42,7 +42,11 @@ def _public_page(handle: str) -> PublicPortfolioPage:
     allocations = [row for row in portfolio.allocations if row.thesis_slug in public_slugs]
     invested = round(sum(row.size_pct for row in allocations), 4)
     public_portfolio = portfolio.model_copy(
-        update={"allocations": allocations, "cash_pct": round(max(0.0, 100.0 - invested), 4)}
+        update={
+            "allocations": allocations,
+            "cash_pct": round(max(0.0, 100.0 - invested), 4),
+            "nav": 100_000.0,
+        }
     )
     changelog: list[ChangelogEntry] = []
     for thesis in theses:

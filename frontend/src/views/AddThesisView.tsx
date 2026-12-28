@@ -3,11 +3,12 @@ import { exportDossierUrl, forkThesis, getPublicTheses } from "../api";
 import { requireHostedSignIn } from "../session";
 import type { PublicThesisCard } from "../types";
 import { btnOutline, btnPrimary, tabList, tabTrigger, tabTriggerActive } from "../ui";
+import { AggregatedThesesView } from "./AggregatedThesesView";
 import { InboxView } from "./InboxView";
 import { PublicThesisView } from "./PublicThesisView";
 import { WriteThesisView } from "./WriteThesisView";
 
-export type AddThesisTab = "library" | "write" | "ingest";
+export type AddThesisTab = "library" | "write" | "ingest" | "aggregate";
 
 interface AddThesisViewProps {
   tab: AddThesisTab;
@@ -22,6 +23,7 @@ const TABS: { id: AddThesisTab; label: string }[] = [
   { id: "library", label: "Thesis library" },
   { id: "write", label: "Write a thesis" },
   { id: "ingest", label: "Extract theses from external content" },
+  { id: "aggregate", label: "Aggregated theses" },
 ];
 
 export function AddThesisView({
@@ -83,11 +85,13 @@ export function AddThesisView({
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-6">
+    <div
+      className={`mx-auto px-6 py-6 ${tab === "ingest" || tab === "aggregate" ? "max-w-6xl" : "max-w-5xl"}`}
+    >
       <h2 className="text-2xl font-semibold tracking-tight">Add new thesis</h2>
       <p className="mt-1 max-w-2xl text-sm text-muted">
-        Fork a public thesis, write one yourself, or extract candidate theses from a letter, podcast, or post.
-        New theses stay private until you share them.
+        Fork a public thesis, write one yourself, extract candidate theses from a letter, podcast, or post, or
+        aggregate related extracts into a basket. New theses stay private until you share them.
       </p>
 
       <div className={`mt-5 ${tabList}`} role="tablist" aria-label="Add thesis">
@@ -163,6 +167,11 @@ export function AddThesisView({
       {tab === "ingest" ? (
         <div className="mt-5">
           <InboxView onOpenThesis={onOpenThesis} />
+        </div>
+      ) : null}
+      {tab === "aggregate" ? (
+        <div className="mt-5">
+          <AggregatedThesesView onOpenThesis={onOpenThesis} />
         </div>
       ) : null}
     </div>

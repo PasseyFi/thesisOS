@@ -14,6 +14,7 @@ from typing import Protocol
 
 from backend.config import LOCAL_USER_ID, hosted_mode, storage_backend
 from backend.models import (
+    AggregationBook,
     AppSettings,
     ChangelogEntry,
     ChatMessage,
@@ -118,6 +119,7 @@ def _uid() -> str:
 # Path helpers remain available for local file-mode tests.
 theses_dir = storage_file.theses_dir
 inbox_dir = storage_file.inbox_dir
+aggregation_path = storage_file.aggregation_path
 portfolio_path = storage_file.portfolio_path
 settings_path = storage_file.settings_path
 routines_path = storage_file.routines_path
@@ -263,6 +265,19 @@ def save_inbox_claim(claim: InboxClaim) -> None:
         storage_file.save_inbox_claim(claim)
         return
     _hosted_backend().save_inbox_claim(_uid(), claim)
+
+
+def load_aggregation_book() -> AggregationBook:
+    if using_file_backend():
+        return storage_file.load_aggregation_book()
+    return _hosted_backend().load_aggregation_book(_uid())
+
+
+def save_aggregation_book(book: AggregationBook) -> None:
+    if using_file_backend():
+        storage_file.save_aggregation_book(book)
+        return
+    _hosted_backend().save_aggregation_book(_uid(), book)
 
 
 def save_source_text(slug: str, filename: str, content: str) -> Path:

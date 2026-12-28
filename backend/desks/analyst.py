@@ -14,6 +14,10 @@ from datetime import datetime, timezone
 
 from backend.llm import complete_json
 from backend.models import (
+    AggregatedClaim,
+    AggregationBook,
+    AggregationEnvelope,
+    AggregationResult,
     ChangelogEntry,
     ClaimsEnvelope,
     ExecutionMeta,
@@ -35,13 +39,17 @@ from backend.models import (
 from backend.storage import (
     append_changelog,
     ensure_thesis_workspace,
+    list_inbox_claims,
+    load_aggregation_book,
     load_inbox_claim,
     load_thesis,
+    save_aggregation_book,
     save_inbox_claim,
     save_source_text,
     save_thesis,
     slug_taken,
     thesis_workspace_ready,
+    StorageError,
 )
 
 _TICKER_RE = re.compile(r"\b[A-Z]{1,5}\b")
@@ -264,6 +272,7 @@ def coerce_claims_envelope(payload: dict, text: str, meta: SourceMeta) -> dict:
                 "author": _first_text(item.get("author"), meta.author),
                 "source_type": meta.source_type,
                 "date": _first_text(item.get("date"), meta.date, _today()),
+                "url": _first_text(item.get("url"), meta.url),
                 "market": market,
                 "title": title,
                 "core_thesis": core or title,
@@ -322,6 +331,7 @@ def _mock_extract(text: str, meta: SourceMeta) -> dict:
         "author": meta.author,
         "source_type": meta.source_type,
         "date": meta.date or _today(),
+        "url": meta.url,
         "market": market,
         "title": meta.title,
         "core_thesis": core,
@@ -404,6 +414,7 @@ def extract_claims(text: str, meta: SourceMeta) -> tuple[list[InboxClaim], Execu
                     "author": claim.author or meta.author,
                     "source_type": meta.source_type,
                     "date": claim.date or meta.date or _today(),
+                    "url": claim.url or meta.url,
                     "theme_tags": claim.theme_tags
                     or _infer_theme_tags(
                         claim.market,
@@ -460,6 +471,14 @@ def research_topic(query: str) -> ResearchMemo:
     return memo.model_copy(update={"execution": result.execution})
 
 
+def _claim_source_text(claim: InboxClaim) -> str:
+    lines = [claim.source_title, claim.author]
+    if claim.url:
+        lines.append(claim.url)
+    lines.extend(["", claim.core_thesis, ""])
+    return "\n".join(lines)
+
+
 def _source_from_claim(claim: InboxClaim, stance: str) -> SourceRef:
     return SourceRef(
         id=f"src-{claim.id}",
@@ -469,6 +488,7 @@ def _source_from_claim(claim: InboxClaim, stance: str) -> SourceRef:
         date=claim.date,
         stance=stance,  # type: ignore[arg-type]
         summary=claim.core_thesis,
+        url=claim.url,
     )
 
 
@@ -503,9 +523,7 @@ def _observables_from_claim(slug: str, claim: InboxClaim, prefix: str) -> list[O
     return observables
 
 
-def create_thesis_from_claim(claim_id: str) -> Thesis:
-    """Create a new thesis workspace from a pending inbox claim."""
-    claim = _pending_claim(claim_id)
+def _create_thesis_from_pending_claim(claim: InboxClaim, *, origin_label: str) -> Thesis:
     now = _now()
     slug = _unique_slug(_slugify(claim.title))
     thesis = Thesis(
@@ -532,18 +550,25 @@ def create_thesis_from_claim(claim_id: str) -> Thesis:
     )
     ensure_thesis_workspace(slug)
     save_thesis(thesis)
-    save_source_text(slug, f"src-{claim.id}.txt", f"{claim.source_title}\n{claim.author}\n\n{claim.core_thesis}\n")
+    save_source_text(slug, f"src-{claim.id}.txt", _claim_source_text(claim))
     append_changelog(
         slug,
         ChangelogEntry(
             ts=now,
             actor="cio",
             action="created_candidate",
-            summary=f"CIO created candidate thesis from inbox claim {claim.id}.",
+            summary=f"CIO created candidate thesis from {origin_label} {claim.id}.",
         ),
     )
     if not _workspace_ready(slug):
         raise RuntimeError(f"Thesis workspace {slug} was not created completely")
+    return thesis
+
+
+def create_thesis_from_claim(claim_id: str) -> Thesis:
+    """Create a new thesis workspace from a pending inbox claim."""
+    claim = _pending_claim(claim_id)
+    thesis = _create_thesis_from_pending_claim(claim, origin_label="inbox claim")
     save_inbox_claim(claim.model_copy(update={"triage_status": "approved"}))
     return thesis
 
@@ -595,9 +620,8 @@ def create_personal_thesis(payload: ThesisDraftRequest) -> Thesis:
     return thesis
 
 
-def append_merge(claim_id: str, payload: MergeAppendRequest) -> Thesis:
+def _append_merge_claim(claim: InboxClaim, payload: MergeAppendRequest) -> Thesis:
     """Append CIO-selected tickers and observables onto a running thesis."""
-    claim = _pending_claim(claim_id)
     thesis = load_thesis(payload.target_thesis_slug)
     now = _now()
     positions = list(thesis.positions)
@@ -638,7 +662,7 @@ def append_merge(claim_id: str, payload: MergeAppendRequest) -> Thesis:
         save_source_text(
             thesis.slug,
             f"src-{claim.id}.txt",
-            f"{claim.source_title}\n{claim.author}\n\n{claim.core_thesis}\n",
+            _claim_source_text(claim),
         )
 
     core_thesis = thesis.core_thesis
@@ -682,12 +706,19 @@ def append_merge(claim_id: str, payload: MergeAppendRequest) -> Thesis:
             summary=f"CIO appended {detail} from '{claim.source_title}' into {thesis.slug}.",
         ),
     )
+    return updated
+
+
+def append_merge(claim_id: str, payload: MergeAppendRequest) -> Thesis:
+    """Append CIO-selected tickers and observables onto a running thesis."""
+    claim = _pending_claim(claim_id)
+    updated = _append_merge_claim(claim, payload)
     save_inbox_claim(
         claim.model_copy(
             update={
                 "triage_status": "approved",
                 "relationship": "refines",
-                "target_thesis_slug": thesis.slug,
+                "target_thesis_slug": updated.slug,
             }
         )
     )
@@ -705,4 +736,398 @@ def discard_claim(claim_id: str) -> InboxClaim:
         raise ValueError(f"Claim {claim_id} is already {claim.triage_status}")
     discarded = claim.model_copy(update={"triage_status": "discarded"})
     save_inbox_claim(discarded)
+    return discarded
+
+
+def _aggregation_meta() -> SourceMeta:
+    return SourceMeta(
+        title="Aggregated theses",
+        author="Analyst Desk",
+        source_type="research",
+        date=_today(),
+    )
+
+
+def _claims_related(left: InboxClaim, right: InboxClaim) -> bool:
+    if set(left.theme_tags) & set(right.theme_tags):
+        return True
+    left_tickers = {item.ticker.upper() for item in left.tickers}
+    right_tickers = {item.ticker.upper() for item in right.tickers}
+    if left_tickers & right_tickers:
+        return True
+    left_market = left.market.strip().lower()
+    right_market = right.market.strip().lower()
+    return bool(left_market and left_market == right_market and left_market not in {"general"})
+
+
+def _cluster_claims(claims: list[InboxClaim]) -> list[list[InboxClaim]]:
+    parent = list(range(len(claims)))
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for i, left in enumerate(claims):
+        for j in range(i + 1, len(claims)):
+            if _claims_related(left, claims[j]):
+                root_i, root_j = find(i), find(j)
+                if root_i != root_j:
+                    parent[root_j] = root_i
+
+    grouped: dict[int, list[InboxClaim]] = {}
+    for index, claim in enumerate(claims):
+        grouped.setdefault(find(index), []).append(claim)
+    return list(grouped.values())
+
+
+def _merged_tickers(cluster: list[InboxClaim]) -> list[dict[str, str]]:
+    tickers: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for claim in cluster:
+        for item in claim.tickers:
+            key = (item.ticker.upper(), item.direction)
+            if key in seen:
+                continue
+            seen.add(key)
+            tickers.append({"ticker": item.ticker.upper(), "direction": item.direction})
+    return tickers
+
+
+def _cluster_title(cluster: list[InboxClaim]) -> str:
+    if len(cluster) == 1:
+        return cluster[0].title
+    tags = normalize_theme_tags([tag for claim in cluster for tag in claim.theme_tags])
+    if tags:
+        label = tags[0].replace("-", " ")
+        return f"{label.title()} basket"
+    return f"Aggregated: {cluster[0].title}"
+
+
+def _cluster_core(cluster: list[InboxClaim]) -> str:
+    if len(cluster) == 1:
+        return cluster[0].core_thesis
+    parts = [claim.core_thesis.strip() for claim in cluster if claim.core_thesis.strip()]
+    directions = {item.direction for claim in cluster for item in claim.tickers}
+    lead = (
+        "Related extracted theses combine into one basket so the expression can hold several tickers together"
+    )
+    if directions == {"long", "short"}:
+        lead += ", including both long and short legs for a more balanced book"
+    lead += "."
+    return f"{lead} " + " ".join(parts)
+
+
+def _aggregated_id(cluster: list[InboxClaim]) -> str:
+    digest = hashlib.sha1("|".join(sorted(claim.id for claim in cluster)).encode("utf-8")).hexdigest()
+    return f"agg-{digest[:12]}"
+
+
+def _cluster_to_claim(cluster: list[InboxClaim]) -> dict:
+    tickers = _merged_tickers(cluster)
+    symbols = [item["ticker"] for item in tickers]
+    tags = normalize_theme_tags([tag for claim in cluster for tag in claim.theme_tags])
+    observables: list[dict[str, str]] = []
+    seen_obs: set[str] = set()
+    for claim in cluster:
+        for item in claim.suggested_observables:
+            if item.description in seen_obs:
+                continue
+            seen_obs.add(item.description)
+            observables.append({"kind": item.kind, "description": item.description})
+    source_titles = []
+    for claim in cluster:
+        if claim.source_title not in source_titles:
+            source_titles.append(claim.source_title)
+    contrarian = " ".join(
+        claim.contrarian_view.strip() for claim in cluster if claim.contrarian_view.strip()
+    )
+    market = cluster[0].market
+    for claim in cluster[1:]:
+        if claim.market and claim.market != market:
+            market = "Multi-source"
+            break
+    return {
+        "id": _aggregated_id(cluster),
+        "source_title": " · ".join(source_titles) or "Aggregated theses",
+        "author": "Analyst Desk",
+        "source_type": "research",
+        "date": _today(),
+        "url": " · ".join(dict.fromkeys(claim.url for claim in cluster if claim.url)),
+        "market": market or "General",
+        "title": _cluster_title(cluster),
+        "core_thesis": _cluster_core(cluster),
+        "contrarian_view": contrarian
+        or "The combined expression may still be crowded, or one leg may invalidate the basket.",
+        "tickers": tickers,
+        "timeframe": cluster[0].timeframe or "6-12 months",
+        "theme_tags": tags or _infer_theme_tags(market, _cluster_core(cluster), symbols),
+        "suggested_observables": observables,
+        "relationship": "new",
+        "target_thesis_slug": None,
+        "merge_rationale": "",
+        "proposed_diff_summary": (
+            f"Merged {len(cluster)} extracted theses: " + "; ".join(claim.title for claim in cluster)
+            if len(cluster) > 1
+            else ""
+        ),
+        "triage_status": "pending",
+        "source_claim_ids": [claim.id for claim in cluster],
+    }
+
+
+def _mock_aggregate(claims: list[InboxClaim]) -> dict:
+    clusters = _cluster_claims(claims)
+    labels = []
+    for cluster in clusters:
+        if len(cluster) == 1:
+            labels.append(cluster[0].title)
+        else:
+            labels.append(" + ".join(claim.title for claim in cluster))
+    merged_count = sum(1 for cluster in clusters if len(cluster) > 1)
+    summary = (
+        f"{len(claims)} pending extracted theses form {len(clusters)} aggregated expression"
+        f"{'' if len(clusters) == 1 else 's'}."
+    )
+    if merged_count:
+        summary += (
+            f" {merged_count} cluster{'s' if merged_count != 1 else ''} combine related claims from different sources "
+            "so the book can express a basket, including long and short legs when both appear."
+        )
+    else:
+        summary += " No overlapping themes or tickers were strong enough to merge, so each extract stays its own candidate."
+    return {
+        "overview": {
+            "summary": summary,
+            "clusters": labels,
+            "source_count": len(claims),
+            "generated_at": _now(),
+        },
+        "claims": [_cluster_to_claim(cluster) for cluster in clusters],
+    }
+
+
+def coerce_aggregation_envelope(payload: dict, source_claims: list[InboxClaim]) -> dict:
+    mock = _mock_aggregate(source_claims)
+    overview_raw = payload.get("overview") or payload.get("situation") or payload.get("summary")
+    if isinstance(overview_raw, str) and overview_raw.strip():
+        overview = {
+            "summary": overview_raw.strip(),
+            "clusters": [],
+            "source_count": len(source_claims),
+            "generated_at": _now(),
+        }
+    elif isinstance(overview_raw, dict):
+        overview = {
+            "summary": _first_text(
+                overview_raw.get("summary"),
+                overview_raw.get("overview"),
+                overview_raw.get("text"),
+                mock["overview"]["summary"],
+            ),
+            "clusters": _string_list(overview_raw.get("clusters") or overview_raw.get("themes"))
+            or mock["overview"]["clusters"],
+            "source_count": len(source_claims),
+            "generated_at": _now(),
+        }
+    else:
+        overview = mock["overview"]
+
+    raw_claims = payload.get("claims") or payload.get("aggregated_claims") or payload.get("theses")
+    envelope = coerce_claims_envelope(
+        {"claims": raw_claims} if isinstance(raw_claims, list) else payload,
+        "",
+        _aggregation_meta(),
+    )
+    source_ids = {claim.id for claim in source_claims}
+    claims: list[dict] = []
+    raw_items = raw_claims if isinstance(raw_claims, list) else []
+    for index, item in enumerate(envelope["claims"]):
+        raw_item = raw_items[index] if index < len(raw_items) and isinstance(raw_items[index], dict) else {}
+        linked = [
+            claim_id
+            for claim_id in _string_list(raw_item.get("source_claim_ids") or raw_item.get("source_ids"))
+            if claim_id in source_ids
+        ]
+        linked_claims = [claim for claim in source_claims if claim.id in linked]
+        joined_url = " · ".join(dict.fromkeys(claim.url for claim in linked_claims if claim.url))
+        digest = hashlib.sha1(
+            f"{item.get('title')}|{'|'.join(linked) or index}".encode("utf-8")
+        ).hexdigest()
+        claims.append(
+            {
+                **item,
+                "id": str(item.get("id") or f"agg-{digest[:12]}"),
+                "source_title": item.get("source_title") or "Aggregated theses",
+                "author": item.get("author") or "Analyst Desk",
+                "source_type": "research",
+                "date": item.get("date") or _today(),
+                "url": item.get("url") or joined_url,
+                "source_claim_ids": linked,
+                "triage_status": "pending",
+            }
+        )
+    if not claims:
+        return mock
+    if not overview.get("summary"):
+        overview["summary"] = mock["overview"]["summary"]
+    return {"overview": overview, "claims": claims}
+
+
+def _pending_extracted_claims() -> list[InboxClaim]:
+    return [claim for claim in list_inbox_claims() if claim.triage_status == "pending"]
+
+
+def aggregate_extracted_claims() -> AggregationResult:
+    """Cluster pending extracted theses into aggregated candidates plus an overview."""
+    source_claims = _pending_extracted_claims()
+    if not source_claims:
+        raise ValueError("No pending extracted theses to aggregate")
+    mock = _mock_aggregate(source_claims)
+    compact = [
+        {
+            "id": claim.id,
+            "source_title": claim.source_title,
+            "url": claim.url,
+            "title": claim.title,
+            "market": claim.market,
+            "core_thesis": claim.core_thesis,
+            "contrarian_view": claim.contrarian_view,
+            "tickers": [item.model_dump() for item in claim.tickers],
+            "theme_tags": claim.theme_tags,
+            "timeframe": claim.timeframe,
+            "suggested_observables": [item.model_dump() for item in claim.suggested_observables],
+        }
+        for claim in source_claims
+    ]
+    result = complete_json(
+        purpose="analyst.aggregate_claims",
+        system_prompt=(
+            "You are the Analyst Desk of a hedge fund. Cluster related extracted theses into aggregated "
+            "candidate theses. Merge claims that share a theme, supply chain, or complementary tickers, "
+            "especially when several sources discuss the same buildout. Prefer baskets of several tickers. "
+            "Keep long and short legs when both appear so the expression can help leverage or delta neutrality. "
+            "Do not invent tickers that are absent from the source claims. Leave unrelated claims as their own "
+            "aggregated candidates. Return ONLY a JSON object with this exact shape:\n"
+            "{\n"
+            '  "overview": {\n'
+            '    "summary": "2-4 sentence overview of the extracted book and how the clusters fit together",\n'
+            '    "clusters": ["short cluster label"]\n'
+            "  },\n"
+            '  "claims": [\n'
+            "    {\n"
+            '      "title": "short aggregated title",\n'
+            '      "core_thesis": "2-4 sentence combined investment claim",\n'
+            '      "contrarian_view": "strongest bear case for the basket",\n'
+            '      "tickers": [{"ticker": "VRT", "direction": "long"}],\n'
+            '      "timeframe": "6-12 months",\n'
+            '      "theme_tags": ["ai-capex"],\n'
+            '      "market": "AI / Utilities",\n'
+            '      "source_claim_ids": ["claim-id"],\n'
+            '      "suggested_observables": [\n'
+            '        {"kind": "entry", "description": "falsifiable entry criterion"},\n'
+            '        {"kind": "invalidation", "description": "falsifiable exit criterion"}\n'
+            "      ]\n"
+            "    }\n"
+            "  ]\n"
+            "}\n"
+            "overview is not a thesis. claims are triage candidates. source_claim_ids must use the input ids."
+        ),
+        user_prompt=f"PENDING EXTRACTED THESES:\n{compact}",
+        response_model=AggregationEnvelope,
+        mock_override=mock,
+        coerce=lambda payload: coerce_aggregation_envelope(payload, source_claims),
+    )
+    payload = result.data
+    envelope = payload if isinstance(payload, AggregationEnvelope) else AggregationEnvelope.model_validate(payload)
+    overview = envelope.overview.model_copy(
+        update={
+            "source_count": len(source_claims),
+            "generated_at": envelope.overview.generated_at or _now(),
+            "summary": envelope.overview.summary or mock["overview"]["summary"],
+        }
+    )
+    allowed_tickers = {item.ticker.upper() for claim in source_claims for item in claim.tickers}
+    claims: list[AggregatedClaim] = []
+    for index, claim in enumerate(envelope.claims):
+        claim_id = claim.id if claim.id.startswith("agg-") else f"agg-{hashlib.sha1(f'{claim.title}|{index}'.encode()).hexdigest()[:12]}"
+        tickers = [item for item in claim.tickers if item.ticker.upper() in allowed_tickers] if allowed_tickers else claim.tickers
+        claims.append(
+            claim.model_copy(
+                update={
+                    "id": claim_id,
+                    "source_title": claim.source_title or "Aggregated theses",
+                    "author": claim.author or "Analyst Desk",
+                    "source_type": "research",
+                    "date": claim.date or _today(),
+                    "url": claim.url
+                    or " · ".join(
+                        dict.fromkeys(
+                            source.url
+                            for source in source_claims
+                            if source.id in claim.source_claim_ids and source.url
+                        )
+                    ),
+                    "tickers": tickers,
+                    "triage_status": "pending",
+                    "relationship": "new",
+                    "target_thesis_slug": None,
+                }
+            )
+        )
+    book = AggregationBook(overview=overview, claims=claims, execution=result.execution)
+    save_aggregation_book(book)
+    return AggregationResult(book=book, execution=result.execution)
+
+
+def _load_aggregated_claim(claim_id: str) -> AggregatedClaim:
+    book = load_aggregation_book()
+    for claim in book.claims:
+        if claim.id == claim_id:
+            return claim
+    raise StorageError(f"Missing aggregated claim {claim_id}")
+
+
+def _save_aggregated_claim(claim: AggregatedClaim) -> None:
+    book = load_aggregation_book()
+    claims = [claim if item.id == claim.id else item for item in book.claims]
+    if all(item.id != claim.id for item in book.claims):
+        raise StorageError(f"Missing aggregated claim {claim.id}")
+    save_aggregation_book(book.model_copy(update={"claims": claims}))
+
+
+def _pending_aggregated_claim(claim_id: str) -> AggregatedClaim:
+    claim = _load_aggregated_claim(claim_id)
+    if claim.triage_status != "pending":
+        raise ValueError(f"Aggregated claim {claim_id} is already {claim.triage_status}")
+    return claim
+
+
+def create_thesis_from_aggregated_claim(claim_id: str) -> Thesis:
+    claim = _pending_aggregated_claim(claim_id)
+    thesis = _create_thesis_from_pending_claim(claim, origin_label="aggregated claim")
+    _save_aggregated_claim(claim.model_copy(update={"triage_status": "approved"}))
+    return thesis
+
+
+def append_aggregated_merge(claim_id: str, payload: MergeAppendRequest) -> Thesis:
+    claim = _pending_aggregated_claim(claim_id)
+    updated = _append_merge_claim(claim, payload)
+    _save_aggregated_claim(
+        claim.model_copy(
+            update={
+                "triage_status": "approved",
+                "relationship": "refines",
+                "target_thesis_slug": updated.slug,
+            }
+        )
+    )
+    return updated
+
+
+def discard_aggregated_claim(claim_id: str) -> AggregatedClaim:
+    claim = _pending_aggregated_claim(claim_id)
+    discarded = claim.model_copy(update={"triage_status": "discarded"})
+    _save_aggregated_claim(discarded)
     return discarded

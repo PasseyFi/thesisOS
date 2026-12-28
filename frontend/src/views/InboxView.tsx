@@ -8,6 +8,7 @@ import {
   ingestSource,
   mergeClaim,
 } from "../api";
+import { ClaimTriageLayout } from "../components/ClaimTriageLayout";
 import { MergeDiffCard } from "../components/MergeDiffCard";
 import { MergeThesisModal } from "../components/MergeThesisModal";
 import { RunBadge } from "../components/RunBadge";
@@ -23,6 +24,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
   const [text, setText] = useState("");
   const [title, setTitle] = useState("Untitled source");
   const [author, setAuthor] = useState("CIO");
+  const [source, setSource] = useState("");
   const [sourceType, setSourceType] = useState<SourceType>("letter");
   const [claims, setClaims] = useState<InboxClaim[]>([]);
   const [theses, setTheses] = useState<Thesis[]>([]);
@@ -33,6 +35,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
   const [execution, setExecution] = useState<ExecutionMeta | null>(null);
   const [mergeClaimState, setMergeClaimState] = useState<InboxClaim | null>(null);
   const [triageTab, setTriageTab] = useState<"pending" | "triaged">("pending");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   async function refreshInbox() {
     const [nextClaims, nextTheses] = await Promise.all([getInbox(), getTheses()]);
@@ -64,6 +67,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
           author,
           source_type: sourceType,
           date: new Date().toISOString().slice(0, 10),
+          url: source.trim(),
         },
       });
       setExecution(result.execution);
@@ -123,6 +127,8 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
 
   const pending = claims.filter((claim) => claim.triage_status === "pending");
   const archived = claims.filter((claim) => claim.triage_status !== "pending");
+  const visible = triageTab === "pending" ? pending : archived;
+  const selected = visible.find((claim) => claim.id === selectedId) ?? visible[0] ?? null;
 
   return (
     <div>
@@ -160,6 +166,15 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
             <option value="post">post</option>
             <option value="research">research</option>
           </select>
+        </label>
+        <label className="text-sm">
+          Source
+          <input
+            className={`mt-1 ${field}`}
+            value={source}
+            placeholder="URL or citation"
+            onChange={(event) => setSource(event.target.value)}
+          />
         </label>
       </div>
 
@@ -204,40 +219,35 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
         </button>
       </div>
 
-      <div className="mt-4 space-y-4">
-        {triageTab === "pending" ? (
-          <>
-            {pending.map((claim) => (
-              <MergeDiffCard
-                key={claim.id}
-                claim={claim}
-                busy={busy}
-                onCreate={() => {
-                  void createThesis(claim);
-                }}
-                onMerge={() => setMergeClaimState(claim)}
-                onDiscard={() => {
-                  void discard(claim);
-                }}
-              />
-            ))}
-            {pending.length === 0 ? <p className="text-sm text-muted">No pending extracted theses.</p> : null}
-          </>
-        ) : (
-          <>
-            {archived.map((claim) => (
-              <MergeDiffCard
-                key={claim.id}
-                claim={claim}
-                busy={busy}
-                onCreate={() => undefined}
-                onMerge={() => undefined}
-                onDiscard={() => undefined}
-              />
-            ))}
-            {archived.length === 0 ? <p className="text-sm text-muted">No triaged extracted theses.</p> : null}
-          </>
-        )}
+      <div className="mt-4">
+        <ClaimTriageLayout
+          items={visible.map((claim) => ({
+            id: claim.id,
+            title: claim.title,
+            subtitle: claim.source_title,
+          }))}
+          selectedId={selected?.id ?? null}
+          onSelect={setSelectedId}
+          emptyLabel={
+            triageTab === "pending" ? "No pending extracted theses." : "No triaged extracted theses."
+          }
+        >
+          {selected ? (
+            <MergeDiffCard
+              claim={selected}
+              busy={busy}
+              onCreate={() => {
+                if (triageTab === "pending") void createThesis(selected);
+              }}
+              onMerge={() => {
+                if (triageTab === "pending") setMergeClaimState(selected);
+              }}
+              onDiscard={() => {
+                if (triageTab === "pending") void discard(selected);
+              }}
+            />
+          ) : null}
+        </ClaimTriageLayout>
       </div>
 
       {mergeClaimState ? (

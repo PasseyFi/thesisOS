@@ -26,7 +26,7 @@ def test_demo_mode_desks_run_without_api_key(isolated_data: Path) -> None:
     RiskPMReport.model_validate(risk.model_dump())
     WatchtowerReport.model_validate(watch.model_dump())
     assert red.proposed_observables
-    assert risk.cash_pct == 57.0
+    assert risk.cash_pct == 58.0
     assert watch.observables
     assert all(item.rule_type != "price_rule" or item.last_checked for item in watch.observables)
 
@@ -37,11 +37,13 @@ def test_demo_mode_desks_run_without_api_key(isolated_data: Path) -> None:
             author="Demo Desk",
             source_type="research",
             date="2026-12-22",
+            url="https://example.com/uranium-term",
         ),
     )
     claims = ingested.claims
     assert claims
     InboxClaim.model_validate(claims[0].model_dump())
+    assert claims[0].url == "https://example.com/uranium-term"
     assert claims[0].relationship == "new"
     assert claims[0].target_thesis_slug is None
     assert claims[0].suggested_observables

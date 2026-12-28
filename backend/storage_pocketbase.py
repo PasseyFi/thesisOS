@@ -7,6 +7,7 @@ from typing import Any
 
 from backend.config import SHOWCASE_HANDLE
 from backend.models import (
+    AggregationBook,
     AppSettings,
     ChangelogEntry,
     ChatMessage,
@@ -261,6 +262,21 @@ class PocketBaseStorage:
             self._client.create_record("inbox_claims", payload)
         else:
             self._client.update_record("inbox_claims", str(existing["id"]), payload)
+
+    def load_aggregation_book(self, user_id: str) -> AggregationBook:
+        record = self._client.first_record("aggregations", f'user_id="{pb_quote(user_id)}"')
+        if record is None:
+            return AggregationBook()
+        return AggregationBook.model_validate(record.get("data") or {})
+
+    def save_aggregation_book(self, user_id: str, book: AggregationBook) -> None:
+        self.ensure_profile(user_id)
+        existing = self._client.first_record("aggregations", f'user_id="{pb_quote(user_id)}"')
+        payload = {"user_id": user_id, "data": book.model_dump()}
+        if existing is None:
+            self._client.create_record("aggregations", payload)
+        else:
+            self._client.update_record("aggregations", str(existing["id"]), payload)
 
     def _maps(self, user_id: str, slug: str) -> tuple[dict[str, Any], dict[str, str], dict[str, str]]:
         record = self._thesis_record(user_id, slug)

@@ -11,6 +11,7 @@ META = SourceMeta(
     author="Michael Howell",
     source_type="podcast",
     date="2026-12-22",
+    url="https://example.com/howell-liquidity",
 )
 
 
@@ -34,6 +35,7 @@ def test_gemini_claim_shape_is_coerced() -> None:
     assert first.source_title == META.title
     assert first.author == META.author
     assert first.source_type == "podcast"
+    assert first.url == META.url
     assert "liquidity cycle" in first.core_thesis
     assert first.title
     assert first.market

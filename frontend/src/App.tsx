@@ -505,6 +505,7 @@ export default function App() {
           <div className={`min-h-0 flex-1 ${route.kind === "workspace" ? "overflow-hidden" : "overflow-auto"}`}>
           {route.kind === "portfolio" ? (
             <PortfolioView
+              canMutate={!hostedSignedOut}
               onOpenThesis={openThesis}
               onGoToTheses={() => navigate("/theses")}
               onAddThesis={() => navigate("/add/library")}
@@ -512,6 +513,7 @@ export default function App() {
           ) : null}
           {route.kind === "theses" ? (
             <CioDeskView
+              canMutate={!hostedSignedOut}
               focusSlug={route.slug}
               onSelectSlug={(slug) => navigate(`/theses/${slug}`)}
               onBack={() => navigate("/theses")}
@@ -523,7 +525,15 @@ export default function App() {
               tab={route.tab}
               librarySlug={route.slug}
               onTabChange={(tab) =>
-                navigate(tab === "ingest" ? "/add/ingest" : tab === "write" ? "/add/write" : "/add/library")
+                navigate(
+                  tab === "ingest"
+                    ? "/add/ingest"
+                    : tab === "aggregate"
+                      ? "/add/aggregate"
+                      : tab === "write"
+                        ? "/add/write"
+                        : "/add/library",
+                )
               }
               onOpenThesis={openThesis}
               onOpenPublicThesis={(slug) => navigate(`/add/library/${slug}`)}

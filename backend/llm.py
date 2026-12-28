@@ -24,6 +24,15 @@ from backend.storage import current_user_id, ensure_profile, increment_free_runs
 T = TypeVar("T", bound=BaseModel)
 
 MOCK_RESPONSES: dict[str, dict[str, Any]] = {
+    "analyst.aggregate_claims": {
+        "overview": {
+            "summary": "Pending extracted theses cluster into aggregated baskets when they share a theme or complementary tickers.",
+            "clusters": ["Aggregated expression"],
+            "source_count": 0,
+            "generated_at": "",
+        },
+        "claims": [],
+    },
     "analyst.extract_claims": {
         "claims": [
             {
@@ -32,6 +41,7 @@ MOCK_RESPONSES: dict[str, dict[str, Any]] = {
                 "author": "Helios Macro",
                 "source_type": "letter",
                 "date": "2026-12-12",
+                "url": "",
                 "market": "AI / Utilities",
                 "title": "Interconnect queues still set the AI cluster clock",
                 "core_thesis": "New GPU deliveries are sitting in crates until substations and switchgear catch up. Electrical OEMs and merchant generators with spare interconnects remain the scarce asset.",

@@ -238,6 +238,7 @@ def _demo_expression(thesis: Thesis, context: dict) -> dict:
                 ticker=ticker,
                 direction="long" if thesis.stance != "bear" else "short",
                 size_pct=next((p.size_pct for p in thesis.positions if p.ticker.upper() == ticker), 0.0),
+                category=next((p.category for p in thesis.positions if p.ticker.upper() == ticker), "misc"),
                 role="primary expression",
                 entry_price=snapshots.get(ticker, {}).get("price"),
                 invalidation_price=None,
@@ -507,10 +508,19 @@ def _discipline_risk(thesis: Thesis, draft: IcRiskDraft, context: dict) -> IcRis
 
 def _preserve_sizes(original: Thesis, positions: list[Position]) -> list[Position]:
     sizes = {item.ticker.upper(): item.size_pct for item in original.positions}
+    categories = {item.ticker.upper(): item.category for item in original.positions}
     preserved: list[Position] = []
     for position in positions:
         ticker = position.ticker.strip().upper()
-        preserved.append(position.model_copy(update={"ticker": ticker, "size_pct": sizes.get(ticker, 0.0)}))
+        preserved.append(
+            position.model_copy(
+                update={
+                    "ticker": ticker,
+                    "size_pct": sizes.get(ticker, 0.0),
+                    "category": categories.get(ticker, position.category),
+                }
+            )
+        )
     return preserved
 
 
@@ -605,22 +615,15 @@ def _chart_slot(chart_id: str) -> str:
     )
 
 
-def _gauge_fields(gauge: object) -> tuple[float | None, float | None, float | None]:
-    if gauge is None:
-        return None, None, None
-    return getattr(gauge, "low_52w", None), getattr(gauge, "high_52w", None), getattr(gauge, "price", None)
+def _day_label(value: object) -> str:
+    text = "" if value is None else str(value).strip()
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        return text[:10]
+    return text or "—"
 
 
-def _range_bar(low: float | None, high: float | None, price: float | None) -> str:
-    if low is None or high is None or price is None or high <= low:
-        return "<span class='meta'>—</span>"
-    pct = max(0.0, min(100.0, ((price - low) / (high - low)) * 100.0))
-    return (
-        "<div class='range-track'>"
-        f"<span class='range-mark' style='left:{pct:.1f}%'></span>"
-        "</div>"
-        f"<div class='meta mono'>{low:.2f} — {price:.2f} — {high:.2f}</div>"
-    )
+def _tag_label(tag: str) -> str:
+    return " ".join(part.capitalize() for part in tag.replace("-", " ").split() if part)
 
 
 def render_dossier_html(
@@ -658,23 +661,25 @@ def render_dossier_html(
 
     strategy = thesis.expression_strategy
     strategy_html = (
-        f"<p><strong>{esc(strategy.structure.replace('_', ' '))}</strong></p>"
-        f"<p>{esc(strategy.rationale)}</p>"
+        (
+            ""
+            if strategy.structure == "directional"
+            else f"<p><strong>{esc(strategy.structure.replace('_', ' '))}</strong></p>"
+        )
+        + f"<p>{esc(strategy.rationale)}</p>"
         + (f"<p>{esc(strategy.hedge_rationale)}</p>" if strategy.hedge_rationale else "")
         if strategy
         else "<p>No expression strategy locked.</p>"
     )
 
-    range_map = {item.ticker: item for item in brief.ranges}
     positions = "".join(
         (
             "<tr>"
             f"<td class='mono'>{esc(position.ticker)}</td>"
+            f"<td>{esc(position.category)}</td>"
             f"<td>{esc(position.leg_type)}</td>"
             f"<td>{esc(position.direction)}</td>"
             f"<td>{esc(position.rationale or position.role)}</td>"
-            f"<td>{_range_bar(*_gauge_fields(range_map.get(position.ticker)))}</td>"
-            f"<td class='mono'>{position.size_pct:.1f}%</td>"
             "</tr>"
         )
         for position in thesis.positions
@@ -731,26 +736,16 @@ def render_dossier_html(
     tickers = ", ".join(position.ticker for position in thesis.positions) or "—"
     vol_label = f"{thesis_vol_pct:.2f}%" if thesis_vol_pct is not None else "—"
     last_checked = max((item.last_checked for item in thesis.observables if item.last_checked), default=thesis.updated_at)
+    last_update = _day_label(last_checked)
+    tag_line = " · ".join(_tag_label(tag) for tag in thesis.theme_tags[:3] if tag.strip()) or "—"
+    direction_label = f"{thesis.stance.replace('_', ' ')} · {thesis.timeframe}"
     forked = (
         f"<p class='meta'>Forked from <span class='mono'>{esc(thesis.forked_from)}</span></p>"
         if thesis.forked_from
         else ""
     )
     charts_json = json.dumps(brief.model_dump(mode="json"), ensure_ascii=True).replace("<", "\\u003c")
-    log_items = "".join(
-        (
-            "<li><p class='meta'><span class='mono'>"
-            + esc(getattr(entry, "ts", ""))
-            + "</span> · "
-            + esc(getattr(entry, "actor", ""))
-            + " · "
-            + esc(getattr(entry, "action", ""))
-            + "</p><p>"
-            + esc(getattr(entry, "summary", ""))
-            + "</p></li>"
-        )
-        for entry in (changelog or [])
-    ) or "<li>No decision log entries yet.</li>"
+    _ = changelog
 
     return f"""<!doctype html>
 <html lang="en">
@@ -779,6 +774,7 @@ def render_dossier_html(
       --forest: #15803d;
       --amber: #b45309;
       --crimson: #dc2626;
+      --accent: #60a5fa;
     }}
     html.dark {{
       --paper: #171717;
@@ -790,6 +786,7 @@ def render_dossier_html(
       --forest: #4ade80;
       --amber: #fbbf24;
       --crimson: #f87171;
+      --accent: #60a5fa;
     }}
     * {{ box-sizing: border-box; }}
     body {{
@@ -805,16 +802,15 @@ def render_dossier_html(
       min-height: calc(100vh - 16px);
       overflow: hidden;
       border-radius: 12px;
+      border-left: 2px solid var(--accent);
       background: var(--surface);
       box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
     }}
     header {{
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      border-bottom: 1px solid var(--line);
-      padding: 12px 32px;
+      justify-content: flex-end;
+      padding: 12px 32px 0;
     }}
     .theme-toggle {{
       border: 0;
@@ -834,16 +830,13 @@ def render_dossier_html(
     .meta {{ color: var(--muted); font-size: 13px; }}
     .kicker {{ color: var(--muted); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; }}
     .mono {{ font-family: "Geist Mono", "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }}
+    .metrics .mono {{ color: var(--accent); }}
     .metrics {{
       display: grid;
       gap: 12px;
       margin-top: 16px;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: var(--surface);
-      padding: 16px;
     }}
-    @media (min-width: 640px) {{ .metrics {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }} }}
+    @media (min-width: 640px) {{ .metrics {{ grid-template-columns: repeat(4, minmax(0, 1fr)); }} }}
     section {{
       background: var(--surface);
       border: 1px solid var(--line);
@@ -888,14 +881,11 @@ def render_dossier_html(
     a {{ color: var(--ink); }}
     ul {{ padding-left: 18px; }}
     li {{ margin: 8px 0; }}
-    .range-track {{ position: relative; height: 6px; width: 120px; background: var(--line); border-radius: 999px; }}
-    .range-mark {{ position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink); }}
   </style>
 </head>
 <body>
   <div class="shell">
   <header>
-    <p class="kicker">ThesisOS · Public Dossier</p>
     <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Dark theme">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
@@ -903,14 +893,15 @@ def render_dossier_html(
     </button>
   </header>
   <main>
-    <p class="kicker">{esc(thesis.market)}</p>
+    <p class="kicker">ThesisOS · Public Thesis</p>
     <h1>{esc(thesis.title)}</h1>
-    <p class="meta">{esc(thesis.stance)} · {esc(thesis.timeframe)}</p>
+    <p class="meta">{esc(tag_line)}</p>
     {forked}
     <div class="metrics">
       <p class="meta">Tickers<br /><span class="mono">{esc(tickers)}</span></p>
-      <p class="meta">Thesis vol<br /><span class="mono">{esc(vol_label)}</span></p>
-      <p class="meta">Last checked<br /><span class="mono">{esc(last_checked)}</span></p>
+      <p class="meta">Direction<br /><span class="mono">{esc(direction_label)}</span></p>
+      <p class="meta">Volatility<br /><span class="mono">{esc(vol_label)}</span></p>
+      <p class="meta">Last update<br /><span class="mono">{esc(last_update)}</span></p>
     </div>
     <div class="thesis-row">
       <section>
@@ -926,7 +917,7 @@ def render_dossier_html(
       {strategy_html}
       <h3>Portfolio expression</h3>
       <table>
-        <thead><tr><th>Ticker</th><th>Leg</th><th>Side</th><th>Rationale</th><th>52w range</th><th>Size</th></tr></thead>
+        <thead><tr><th>Ticker</th><th>Category</th><th>Leg</th><th>Side</th><th>Rationale</th></tr></thead>
         <tbody>{positions}</tbody>
       </table>
       <div class="legs-chart">
@@ -950,10 +941,6 @@ def render_dossier_html(
     <section>
       <h2>Key facts</h2>
       <ul>{facts}</ul>
-    </section>
-    <section>
-      <h2>Decision changelog</h2>
-      <ul>{log_items}</ul>
     </section>
   </main>
   </div>

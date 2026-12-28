@@ -53,6 +53,6 @@ def test_portfolio_stays_separate_from_thesis_json(isolated_data: Path) -> None:
     thesis = load_thesis("ai-power-bottleneck")
     portfolio = load_portfolio()
     assert "cash_pct" not in thesis.model_dump()
-    assert portfolio.cash_pct == 57.0
+    assert portfolio.cash_pct == 58.0
     assert (isolated_data / "portfolio.json").is_file()
     assert not (isolated_data / "theses" / "ai-power-bottleneck" / "portfolio.json").exists()

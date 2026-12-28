@@ -61,7 +61,8 @@ def test_export_html_matches_publication_layout(isolated_data: Path) -> None:
     assert export.status_code == 200
     assert "text/html" in export.headers["content-type"]
     html = export.text
-    assert "ThesisOS · Public Dossier" in html
+    assert "ThesisOS · Public Thesis" in html
+    assert "ThesisOS · Public Dossier" not in html
     assert "Core thesis" in html
     assert "Legs, rebased to 100" in html
     assert "Expression &amp; hedge" in html
@@ -69,7 +70,12 @@ def test_export_html_matches_publication_layout(isolated_data: Path) -> None:
     assert "Book impact" not in html
     assert "book-impact" not in html
     assert "Catalyst calendar" in html
-    assert "Decision changelog" in html
+    assert "Decision changelog" not in html
+    assert "52w range" not in html
+    assert ">Size<" not in html
+    assert "Direction" in html
+    assert "Volatility" in html
+    assert "Last update" in html
     assert "Geist" in html
     assert "theme-toggle" in html
     assert "thesisos-theme" in html
@@ -77,6 +83,9 @@ def test_export_html_matches_publication_layout(isolated_data: Path) -> None:
     assert "thesis-charts" in html
     assert "max-width: 64rem" in html
     assert "padding: 32px 32px 64px" in html
+    assert "border-left: 2px solid var(--accent)" in html
+    assert "--accent: #60a5fa" in html
+    assert ".metrics .mono { color: var(--accent); }" in html
     core_at = html.index("Core thesis")
     expression_at = html.index("Expression &amp; hedge")
     bear_at = html.index("Bear case")

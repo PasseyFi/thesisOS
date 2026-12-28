@@ -1,7 +1,7 @@
 export type AppRoute =
   | { kind: "portfolio" }
   | { kind: "theses"; slug: string | null }
-  | { kind: "add"; tab: "library" | "write" | "ingest"; slug: string | null }
+  | { kind: "add"; tab: "library" | "write" | "ingest" | "aggregate"; slug: string | null }
   | { kind: "routines" }
   | { kind: "closed" }
   | { kind: "settings" }
@@ -23,6 +23,7 @@ export function parsePath(pathname: string): AppRoute {
   if (libraryMatch) return { kind: "add", tab: "library", slug: libraryMatch[1] };
   if (path === "/add/write") return { kind: "add", tab: "write", slug: null };
   if (path === "/add/ingest") return { kind: "add", tab: "ingest", slug: null };
+  if (path === "/add/aggregate") return { kind: "add", tab: "aggregate", slug: null };
   if (path === "/routines") return { kind: "routines" };
   if (path === "/closed") return { kind: "closed" };
   if (path === "/settings") return { kind: "settings" };
@@ -42,6 +43,7 @@ export function pathFor(route: AppRoute): string {
   if (route.kind === "theses") return route.slug ? `/theses/${route.slug}` : "/theses";
   if (route.kind === "add") {
     if (route.tab === "ingest") return "/add/ingest";
+    if (route.tab === "aggregate") return "/add/aggregate";
     if (route.tab === "write") return "/add/write";
     return route.slug ? `/add/library/${route.slug}` : "/add/library";
   }

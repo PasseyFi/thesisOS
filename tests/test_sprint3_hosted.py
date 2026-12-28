@@ -257,6 +257,49 @@ def test_public_export_html_works_for_another_users_thesis(hosted_client: TestCl
     assert "Public Copper Squeeze" in other_user.text
 
 
+def test_size_requires_sign_in_and_owned_thesis(hosted_client: TestClient) -> None:
+    created = hosted_client.post(
+        "/api/theses/draft",
+        headers=_auth(USER_A),
+        json={
+            "title": "Owned Size Gate",
+            "market": "Commodities",
+            "core_thesis": "Only the owner may size this book.",
+            "tickers": ["FCX"],
+        },
+    )
+    assert created.status_code == 200
+    slug = created.json()["slug"]
+    published = hosted_client.patch(
+        f"/api/theses/{slug}",
+        headers=_auth(USER_A),
+        json={"visibility": "public"},
+    )
+    assert published.status_code == 200
+    payload = {
+        "positions": [
+            {
+                "ticker": "FCX",
+                "direction": "long",
+                "size_pct": 5.0,
+                "role": "primary",
+                "entry_price": None,
+                "invalidation_price": None,
+            }
+        ]
+    }
+
+    signed_out = hosted_client.post(f"/api/theses/{slug}/size", json=payload)
+    assert signed_out.status_code == 401
+
+    other_user = hosted_client.post(f"/api/theses/{slug}/size", headers=_auth(USER_B), json=payload)
+    assert other_user.status_code == 404
+
+    owned = hosted_client.post(f"/api/theses/{slug}/size", headers=_auth(USER_A), json=payload)
+    assert owned.status_code == 200
+    assert owned.json()["positions"][0]["size_pct"] == 5.0
+
+
 def test_empty_hosted_book_risk_returns_immediately(hosted_client: TestClient) -> None:
     hosted_client.get("/api/me", headers=_auth(USER_A))
     risk = hosted_client.get("/api/portfolio/risk", headers=_auth(USER_A))

@@ -1,14 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { Check, Pencil, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
-  applyPortfolioSizing,
   getAlerts,
   getPortfolio,
   getPortfolioLive,
   getPortfolioRisk,
+  getThesis,
+  patchPortfolio,
   patchThesis,
+  sizeThesis,
 } from "../api";
 import { AllocationStrip } from "../components/AllocationStrip";
-import { btnOutline, btnPrimary } from "../ui";
+import { CategoryBreakdown } from "../components/CategoryBreakdown";
+import { HelpPopover } from "../components/HelpPopover";
+import { formatNav, formatNumber, formatPct, formatPlainPct, formatPrice } from "../format";
+import { requireHostedSignIn } from "../session";
+import { DEFAULT_BOOK_NAV, formatShares, targetShares } from "../size";
+import { btnOutline, btnPrimary, field } from "../ui";
 import type {
   CioAlert,
   Conviction,
@@ -20,27 +28,20 @@ import type {
 } from "../types";
 
 interface PortfolioViewProps {
+  canMutate?: boolean;
   onOpenThesis: (slug: string) => void;
   onGoToTheses: () => void;
   onAddThesis: () => void;
 }
 
 const CONVICTION_CYCLE: Conviction[] = ["low", "medium", "high"];
+const iconBtn =
+  "inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink disabled:opacity-50";
 
 function statusClass(status: RiskPositionRow["status"]): string {
   if (status === "broken") return "text-crimson";
   if (status === "weakening") return "text-amber";
   return "text-forest";
-}
-
-function formatPct(value: number | null, digits = 2): string {
-  if (value === null) return "—";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(digits)}%`;
-}
-
-function formatPrice(value: number | null): string {
-  return value === null ? "—" : value.toFixed(2);
 }
 
 function convictionLabel(value: Conviction): string {
@@ -67,7 +68,12 @@ function riskShareClass(share: number): string {
   return "bg-slate";
 }
 
-export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: PortfolioViewProps) {
+export function PortfolioView({
+  canMutate = true,
+  onOpenThesis,
+  onGoToTheses,
+  onAddThesis,
+}: PortfolioViewProps) {
   const [book, setBook] = useState<PortfolioLive | null>(null);
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [alerts, setAlerts] = useState<CioAlert[]>([]);
@@ -76,8 +82,14 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
   const [mode, setMode] = useState<SizingMode>("inverse_vol");
   const [maxGross, setMaxGross] = useState(100);
   const [busy, setBusy] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingNav, setEditingNav] = useState(false);
+  const [navDraft, setNavDraft] = useState(String(DEFAULT_BOOK_NAV));
+  const [editingTargetVol, setEditingTargetVol] = useState(false);
+  const [targetVolDraft, setTargetVolDraft] = useState("12");
+  const [showSuggested, setShowSuggested] = useState(false);
+  const [editingSizeKey, setEditingSizeKey] = useState<string | null>(null);
+  const [sizeDraft, setSizeDraft] = useState("");
 
   async function refreshBook() {
     const [live, nextPortfolio, nextAlerts] = await Promise.all([
@@ -87,6 +99,7 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
     ]);
     setBook(live);
     setPortfolio(nextPortfolio);
+    setNavDraft(String(nextPortfolio.nav || DEFAULT_BOOK_NAV));
     setAlerts(nextAlerts);
   }
 
@@ -141,15 +154,57 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
   }, [book, targetVol, mode, maxGross]);
 
   const bookEmpty = Boolean(book && book.active_theses === 0 && book.rows.length === 0);
+  const bookNav = portfolio?.nav || DEFAULT_BOOK_NAV;
 
-  const maxStress = useMemo(() => {
-    const values = (risk?.stress_tests ?? [])
-      .map((item) => Math.abs(item.estimated_pnl_pct ?? 0))
-      .filter((value) => value > 0);
-    return Math.max(1, ...values);
-  }, [risk]);
+  async function saveNav() {
+    if (!requireHostedSignIn() || !canMutate) return;
+    const nav = Number(navDraft);
+    if (!Number.isFinite(nav) || nav <= 0) {
+      setError("Book NAV must be greater than zero.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await patchPortfolio({ nav });
+      setPortfolio(next);
+      setNavDraft(String(next.nav));
+      setEditingNav(false);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "NAV update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveTargetSize(row: RiskPositionRow) {
+    if (!requireHostedSignIn() || !canMutate) return;
+    const nextSize = Number(sizeDraft);
+    if (!Number.isFinite(nextSize) || nextSize < 0) {
+      setError("Target size cannot be negative.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const thesis = await getThesis(row.thesis_slug);
+      const positions = thesis.positions.map((position) =>
+        position.ticker.toUpperCase() === row.ticker.toUpperCase()
+          ? { ...position, size_pct: nextSize }
+          : position,
+      );
+      await sizeThesis(row.thesis_slug, { positions });
+      setEditingSizeKey(null);
+      await Promise.all([refreshBook(), refreshRisk()]);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Size update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function cycleConviction(row: RiskPositionRow) {
+    if (!requireHostedSignIn() || !canMutate) return;
     setBusy(true);
     setError(null);
     try {
@@ -162,43 +217,47 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
     }
   }
 
-  async function applyRecommended() {
+  function saveTargetVol() {
+    const next = Number(targetVolDraft);
+    if (!Number.isFinite(next) || next < 5 || next > 25) {
+      setError("Target vol must be between 5% and 25%.");
+      return;
+    }
+    setError(null);
+    setTargetVol(next);
+    setEditingTargetVol(false);
+  }
+
+  async function suggestWeights() {
     setBusy(true);
     setError(null);
     try {
-      const report = await applyPortfolioSizing({
-        target_vol_pct: targetVol,
-        mode,
-        max_gross_pct: maxGross,
-        max_single_pos_pct: 25,
-      });
-      setRisk(report);
-      setConfirmOpen(false);
-      await refreshBook();
+      await refreshRisk();
+      setShowSuggested(true);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Sizing apply failed");
+      setError(err instanceof Error ? err.message : "Weight suggestion failed");
     } finally {
       setBusy(false);
     }
   }
 
+  const firstAlert = alerts[0];
+
   return (
     <div>
-      {book || portfolio ? (
-        <AllocationStrip
-          cashPct={book?.cash_pct ?? portfolio?.cash_pct ?? 0}
-          exposures={book?.tag_exposures ?? []}
-          alerts={alerts}
-        />
-      ) : null}
       <div className="px-6 py-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight">Portfolio risk</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">Portfolio</h2>
             <p className="mt-1 text-sm text-muted">
               Six-month realized vol, risk contribution, and vol-targeted sizing. No LLM inputs.
             </p>
           </div>
+          {firstAlert ? (
+            <p className="rounded-md bg-crimson/10 px-2 py-1 text-xs text-crimson">
+              Invalidation broken · {firstAlert.thesis_title}
+            </p>
+          ) : null}
         </div>
 
         {error ? <p className="mt-3 text-sm text-crimson">{error}</p> : null}
@@ -207,18 +266,10 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-line bg-surface px-4 py-3">
             <p className="text-sm">Portfolio is empty. No thesis is running.</p>
             <div className="flex gap-2">
-              <button
-                type="button"
-                className={btnOutline}
-                onClick={onGoToTheses}
-              >
+              <button type="button" className={btnOutline} onClick={onGoToTheses}>
                 Go to Theses
               </button>
-              <button
-                type="button"
-                className={btnPrimary}
-                onClick={onAddThesis}
-              >
+              <button type="button" className={btnPrimary} onClick={onAddThesis}>
                 Add new thesis
               </button>
             </div>
@@ -226,79 +277,183 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
         ) : null}
 
         <section className="mt-4 border border-line bg-surface p-4">
-          <div className="grid gap-4 md:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-5">
             <div>
               <p className="text-xs uppercase tracking-wide text-muted">Current portfolio vol</p>
-              <p className="mono mt-1 text-lg">{risk ? `${risk.portfolio_vol_pct.toFixed(2)}%` : "—"}</p>
+              <p className="mono mt-1 text-lg">{risk ? formatPlainPct(risk.portfolio_vol_pct, 2) : "—"}</p>
             </div>
             <div>
               <p className="text-xs uppercase tracking-wide text-muted">Target vol</p>
-              <p className="mono mt-1 text-lg">{targetVol.toFixed(1)}%</p>
-              <input
-                className="mt-2 w-full"
-                type="range"
-                min={5}
-                max={25}
-                step={0.5}
-                value={targetVol}
-                onChange={(event) => setTargetVol(Number(event.target.value))}
-              />
+              {editingTargetVol ? (
+                <div className="mt-1 flex items-center gap-1">
+                  <input
+                    className={`mono w-20 ${field}`}
+                    type="number"
+                    min={5}
+                    max={25}
+                    step={0.5}
+                    value={targetVolDraft}
+                    onChange={(event) => setTargetVolDraft(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={iconBtn}
+                    aria-label="Save target vol"
+                    onClick={saveTargetVol}
+                  >
+                    <Check size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={iconBtn}
+                    aria-label="Cancel target vol edit"
+                    onClick={() => {
+                      setTargetVolDraft(String(targetVol));
+                      setEditingTargetVol(false);
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-1 flex items-center gap-1.5">
+                  <p className="mono text-lg">{formatPlainPct(targetVol, 1)}</p>
+                  <button
+                    type="button"
+                    className={iconBtn}
+                    aria-label="Edit target vol"
+                    onClick={() => {
+                      setTargetVolDraft(String(targetVol));
+                      setEditingTargetVol(true);
+                    }}
+                  >
+                    <Pencil size={13} />
+                  </button>
+                </div>
+              )}
             </div>
             <div>
               <p className="text-xs uppercase tracking-wide text-muted">Gross / net exposure</p>
               <p className="mono mt-1 text-lg">
-                {risk ? `${risk.gross_exposure_pct.toFixed(1)}% / ${risk.net_exposure_pct.toFixed(1)}%` : "—"}
+                {risk
+                  ? `${formatPlainPct(risk.gross_exposure_pct)} / ${formatPlainPct(risk.net_exposure_pct)}`
+                  : "—"}
               </p>
             </div>
             <div>
               <p className="text-xs uppercase tracking-wide text-muted">Cash</p>
-              <p className="mono mt-1 text-lg">{(risk?.cash_pct ?? book?.cash_pct ?? 0).toFixed(1)}%</p>
+              <p className="mono mt-1 text-lg">{formatPlainPct(risk?.cash_pct ?? book?.cash_pct ?? 0)}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted">Book NAV</p>
+              {editingNav ? (
+                <div className="mt-1 flex items-center gap-1">
+                  <input
+                    className={`mono w-28 ${field}`}
+                    type="number"
+                    min={1}
+                    step={1000}
+                    value={navDraft}
+                    onChange={(event) => setNavDraft(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={iconBtn}
+                    aria-label="Save book NAV"
+                    disabled={busy}
+                    onClick={() => {
+                      void saveNav();
+                    }}
+                  >
+                    <Check size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={iconBtn}
+                    aria-label="Cancel book NAV edit"
+                    onClick={() => {
+                      setNavDraft(String(bookNav));
+                      setEditingNav(false);
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-1 flex items-center gap-1.5">
+                  <p className="mono text-lg">{formatNav(bookNav)}</p>
+                  {canMutate ? (
+                    <button
+                      type="button"
+                      className={iconBtn}
+                      aria-label="Edit book NAV"
+                      onClick={() => {
+                        if (!requireHostedSignIn()) return;
+                        setNavDraft(String(bookNav));
+                        setEditingNav(true);
+                      }}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  ) : null}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={`${btnOutline} ${mode === "inverse_vol" ? "border-slate text-ink" : "text-muted"}`}
-              onClick={() => setMode("inverse_vol")}
-            >
-              Equal-Risk / Inverse-Vol
-            </button>
-            <button
-              type="button"
-              className={`${btnOutline} ${mode === "scale_current" ? "border-slate text-ink" : "text-muted"}`}
-              onClick={() => setMode("scale_current")}
-            >
-              Scale Current
-            </button>
-            <button
-              type="button"
-              className={`${btnOutline} ${maxGross === 100 ? "border-slate text-ink" : "text-muted"}`}
-              onClick={() => setMaxGross(100)}
-            >
-              Unlevered 100%
-            </button>
-            <button
-              type="button"
-              className={`${btnOutline} ${maxGross === 150 ? "border-slate text-ink" : "text-muted"}`}
-              onClick={() => setMaxGross(150)}
-            >
-              Margin 150%
-            </button>
+          <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+            <div>
+              <div className="mb-1 flex items-center gap-1 text-xs uppercase tracking-wide text-muted">
+                <label htmlFor="sizing-method">Sizing method</label>
+                <HelpPopover
+                  label="What the sizing methods mean"
+                  text="Equal-Risk / Inverse-Vol sizes each ticker so higher-volatility names get a smaller weight. Conviction still scales that inverse-vol weight. Scale Current keeps today's relative weights and only scales the book up or down until projected volatility matches the target. Both methods respect the gross and single-name caps."
+                />
+              </div>
+              <select
+                id="sizing-method"
+                className={field}
+                value={mode}
+                onChange={(event) => setMode(event.target.value as SizingMode)}
+              >
+                <option value="inverse_vol">Equal-Risk / Inverse-Vol</option>
+                <option value="scale_current">Scale Current</option>
+              </select>
+            </div>
+            <div>
+              <div className="mb-1 flex items-center gap-1 text-xs uppercase tracking-wide text-muted">
+                <label htmlFor="gross-cap">Gross cap</label>
+                <HelpPopover
+                  label="What the gross cap means"
+                  text="Unlevered 100% keeps recommended weights inside a fully invested book. Margin 150% allows recommended gross exposure up to 150% of NAV."
+                />
+              </div>
+              <select
+                id="gross-cap"
+                className={field}
+                value={maxGross}
+                onChange={(event) => setMaxGross(Number(event.target.value))}
+              >
+                <option value={100}>Unlevered 100%</option>
+                <option value={150}>Margin 150%</option>
+              </select>
+            </div>
             <button
               type="button"
               className={btnPrimary}
               disabled={busy || !risk || bookEmpty}
-              onClick={() => setConfirmOpen(true)}
+              onClick={() => {
+                void suggestWeights();
+              }}
             >
-              Apply Recommended Weights
+              Suggest weights
             </button>
           </div>
 
           {risk?.capped ? (
             <p className="mt-3 text-sm text-amber">
-              Caps bind. Achievable vol {risk.achievable_vol_pct.toFixed(2)}% versus {risk.target_vol_pct.toFixed(1)}%
-              target.
+              Caps bind. Achievable vol {formatPlainPct(risk.achievable_vol_pct, 2)} versus{" "}
+              {formatPlainPct(risk.target_vol_pct, 1)} target.
             </p>
           ) : null}
           {risk?.warnings.length ? (
@@ -309,32 +464,12 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
             </ul>
           ) : null}
 
-          {confirmOpen && risk ? (
-            <div className="mt-4 border border-line bg-paper p-3">
-              <p className="text-sm">
-                Apply recommended weights? Cash {risk.cash_pct.toFixed(1)}% → {risk.new_cash_pct.toFixed(1)}%.
-                Projected vol {risk.projected_vol_pct.toFixed(2)}%.
-              </p>
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  className={btnPrimary}
-                  disabled={busy}
-                  onClick={() => {
-                    void applyRecommended();
-                  }}
-                >
-                  Confirm apply
-                </button>
-                <button
-                  type="button"
-                  className={btnOutline}
-                  onClick={() => setConfirmOpen(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
+          {showSuggested && risk ? (
+            <p className="mt-3 text-sm text-muted">
+              Suggested targets are shown next to target size. Projected vol{" "}
+              {formatPlainPct(risk.projected_vol_pct, 2)}. Cash would be {formatPlainPct(risk.new_cash_pct)} if you
+              follow them.
+            </p>
           ) : null}
         </section>
 
@@ -346,68 +481,145 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
                 <th className="px-3 py-2">Thesis</th>
                 <th className="px-3 py-2">Side</th>
                 <th className="px-3 py-2">Ann. Vol %</th>
-                <th className="px-3 py-2">Current Size %</th>
+                <th className="px-3 py-2">Target Size</th>
+                {showSuggested ? <th className="px-3 py-2">Suggested target</th> : null}
                 <th className="px-3 py-2">Risk Share %</th>
-                <th className="px-3 py-2">Rec. Size %</th>
-                <th className="px-3 py-2">Delta</th>
+                {showSuggested ? <th className="px-3 py-2">Delta</th> : null}
                 <th className="px-3 py-2">Live Price</th>
                 <th className="px-3 py-2">P&amp;L %</th>
                 <th className="px-3 py-2">Status</th>
               </tr>
             </thead>
             <tbody>
-              {(risk?.positions ?? []).map((row) => (
-                <tr key={`${row.thesis_slug}-${row.ticker}`} className="border-t border-line">
-                  <td className="mono px-3 py-2">{row.ticker}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        className="text-left text-slate underline-offset-2 hover:underline"
-                        onClick={() => onOpenThesis(row.thesis_slug)}
-                      >
-                        {row.thesis_title}
-                      </button>
-                      <button
-                        type="button"
-                        className="mono border border-line px-1.5 py-0.5 text-[11px]"
-                        disabled={busy}
-                        title={`Conviction ${row.conviction}`}
-                        onClick={() => {
-                          void cycleConviction(row);
-                        }}
-                      >
-                        {convictionLabel(row.conviction)}
-                      </button>
-                    </div>
-                  </td>
-                  <td className={`px-3 py-2 ${row.side === "short" ? "text-crimson" : "text-forest"}`}>{row.side}</td>
-                  <td className="mono px-3 py-2">{row.ann_vol_pct.toFixed(1)}</td>
-                  <td className="mono px-3 py-2">{row.current_size_pct.toFixed(1)}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <div className="h-1.5 w-16 bg-line">
-                        <div
-                          className={`h-1.5 ${riskShareClass(row.risk_share_pct)}`}
-                          style={{ width: `${Math.max(0, Math.min(100, row.risk_share_pct))}%` }}
-                        />
+              {(risk?.positions ?? []).map((row) => {
+                const sizeKey = `${row.thesis_slug}-${row.ticker}`;
+                const editing = editingSizeKey === sizeKey;
+                return (
+                  <tr key={sizeKey} className="border-t border-line">
+                    <td className="mono px-3 py-2">{row.ticker}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          className="text-left text-slate underline-offset-2 hover:underline"
+                          onClick={() => onOpenThesis(row.thesis_slug)}
+                        >
+                          {row.thesis_title}
+                        </button>
+                        <button
+                          type="button"
+                          className="mono border border-line px-1.5 py-0.5 text-[11px]"
+                          disabled={busy || !canMutate}
+                          title={`Conviction ${row.conviction}`}
+                          onClick={() => {
+                            void cycleConviction(row);
+                          }}
+                        >
+                          {convictionLabel(row.conviction)}
+                        </button>
                       </div>
-                      <span className={`mono ${row.risk_share_pct > 35 ? "text-amber" : ""}`}>
-                        {row.risk_share_pct.toFixed(1)}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="mono px-3 py-2">{row.recommended_size_pct.toFixed(1)}</td>
-                  <td className={`mono px-3 py-2 ${row.delta_pct < 0 ? "text-crimson" : "text-forest"}`}>
-                    {formatPct(row.delta_pct, 1)}
-                  </td>
-                  <td className="mono px-3 py-2">{formatPrice(row.live_price)}</td>
-                  <td className={`mono px-3 py-2 ${(row.pnl_pct ?? 0) < 0 ? "text-crimson" : "text-forest"}`}>
-                    {formatPct(row.pnl_pct)}
-                  </td>
-                  <td className={`px-3 py-2 capitalize ${statusClass(row.status)}`}>{row.status}</td>
-                </tr>
-              ))}
+                    </td>
+                    <td className={`px-3 py-2 ${row.side === "short" ? "text-crimson" : "text-forest"}`}>{row.side}</td>
+                    <td className="mono px-3 py-2">{formatNumber(row.ann_vol_pct, 1)}</td>
+                    <td className="mono px-3 py-2">
+                      {editing ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            className={`mono w-20 ${field}`}
+                            type="number"
+                            min={0}
+                            step={0.1}
+                            value={sizeDraft}
+                            onChange={(event) => setSizeDraft(event.target.value)}
+                          />
+                          <span className="text-muted">
+                            {(() => {
+                              const shares = targetShares(Number(sizeDraft) || 0, row.live_price, bookNav);
+                              return shares == null ? "" : `(${formatShares(shares)} sh)`;
+                            })()}
+                          </span>
+                          <button
+                            type="button"
+                            className={iconBtn}
+                            aria-label={`Save ${row.ticker} target size`}
+                            disabled={busy}
+                            onClick={() => {
+                              void saveTargetSize(row);
+                            }}
+                          >
+                            <Check size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={iconBtn}
+                            aria-label={`Cancel ${row.ticker} target size`}
+                            onClick={() => setEditingSizeKey(null)}
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span>
+                            {formatPlainPct(row.current_size_pct)}
+                            {(() => {
+                              const shares = targetShares(row.current_size_pct, row.live_price, bookNav);
+                              return shares == null ? "" : ` (${formatShares(shares)} sh)`;
+                            })()}
+                          </span>
+                          {canMutate ? (
+                            <button
+                              type="button"
+                              className={iconBtn}
+                              aria-label={`Edit ${row.ticker} target size`}
+                              disabled={busy}
+                              onClick={() => {
+                                if (!requireHostedSignIn()) return;
+                                setEditingSizeKey(sizeKey);
+                                setSizeDraft(String(row.current_size_pct));
+                              }}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          ) : null}
+                        </div>
+                      )}
+                    </td>
+                    {showSuggested ? (
+                      <td className="mono px-3 py-2">
+                        {formatPlainPct(row.recommended_size_pct)}
+                        {(() => {
+                          const shares = targetShares(row.recommended_size_pct, row.live_price, bookNav);
+                          return shares == null ? "" : ` (${formatShares(shares)} sh)`;
+                        })()}
+                      </td>
+                    ) : null}
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-16 bg-line">
+                          <div
+                            className={`h-1.5 ${riskShareClass(row.risk_share_pct)}`}
+                            style={{ width: `${Math.max(0, Math.min(100, row.risk_share_pct))}%` }}
+                          />
+                        </div>
+                        <span className={`mono ${row.risk_share_pct > 35 ? "text-amber" : ""}`}>
+                          {formatNumber(row.risk_share_pct, 1)}
+                        </span>
+                      </div>
+                    </td>
+                    {showSuggested ? (
+                      <td className={`mono px-3 py-2 ${row.delta_pct < 0 ? "text-crimson" : "text-forest"}`}>
+                        {formatPct(row.delta_pct, 1)}
+                      </td>
+                    ) : null}
+                    <td className="mono px-3 py-2">{formatPrice(row.live_price)}</td>
+                    <td className={`mono px-3 py-2 ${(row.pnl_pct ?? 0) < 0 ? "text-crimson" : "text-forest"}`}>
+                      {formatPct(row.pnl_pct)}
+                    </td>
+                    <td className={`px-3 py-2 capitalize ${statusClass(row.status)}`}>{row.status}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {risk && risk.positions.length === 0 ? (
@@ -442,14 +654,17 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
                     {risk.correlation_matrix.tickers.map((rowTicker, rowIndex) => (
                       <tr key={rowTicker}>
                         <th className="mono px-1 py-1 text-left font-medium">{rowTicker}</th>
-                        {risk.correlation_matrix.values[rowIndex]?.map((value, colIndex) => (
-                          <td
-                            key={`${rowTicker}-${risk.correlation_matrix.tickers[colIndex]}`}
-                            className={`mono px-1 py-1 text-center ${corrColor(value)}`}
-                          >
-                            {value.toFixed(2)}
-                          </td>
-                        ))}
+                        {risk.correlation_matrix.values[rowIndex]?.map((value, colIndex) => {
+                          const sameAsset = rowIndex === colIndex;
+                          return (
+                            <td
+                              key={`${rowTicker}-${risk.correlation_matrix.tickers[colIndex]}`}
+                              className={`mono px-1 py-1 text-center ${sameAsset ? "bg-paper text-muted" : corrColor(value)}`}
+                            >
+                              {sameAsset ? "—" : formatNumber(value, 2)}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>
@@ -464,7 +679,7 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
                   key={`${pair.ticker_a}-${pair.ticker_b}`}
                   className="border border-amber px-2 py-0.5 text-xs text-amber"
                 >
-                  {pair.ticker_a}/{pair.ticker_b} {pair.correlation.toFixed(2)}
+                  {pair.ticker_a}/{pair.ticker_b} {formatNumber(pair.correlation, 2)}
                 </span>
               ))}
               {risk && risk.high_corr_pairs.length === 0 ? (
@@ -473,35 +688,16 @@ export function PortfolioView({ onOpenThesis, onGoToTheses, onAddThesis }: Portf
             </div>
           </section>
 
-          <section className="border border-line bg-surface p-4">
-            <h3 className="text-lg">Macro stress tests</h3>
-            <ul className="mt-3 space-y-3">
-              {(risk?.stress_tests ?? []).map((item) => {
-                const pnl = item.estimated_pnl_pct;
-                const width = pnl === null ? 0 : (Math.abs(pnl) / maxStress) * 100;
-                return (
-                  <li key={item.name}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm">{item.name}</p>
-                      <p className={`mono text-sm ${pnl !== null && pnl < 0 ? "text-crimson" : "text-forest"}`}>
-                        {formatPct(pnl)}
-                      </p>
-                    </div>
-                    <div className="mt-1 h-1.5 bg-line">
-                      <div
-                        className={`h-1.5 ${pnl !== null && pnl < 0 ? "bg-crimson" : "bg-forest"}`}
-                        style={{ width: `${width}%` }}
-                      />
-                    </div>
-                    <p className="mono mt-1 text-[11px] text-muted">
-                      beta {item.beta === null ? "—" : item.beta.toFixed(3)}
-                    </p>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <CategoryBreakdown embedded exposures={book?.category_exposures ?? []} />
         </div>
+
+        {book || portfolio ? (
+          <AllocationStrip
+            cashPct={book?.cash_pct ?? portfolio?.cash_pct ?? 0}
+            exposures={book?.tag_exposures ?? []}
+            alerts={alerts}
+          />
+        ) : null}
       </div>
     </div>
   );

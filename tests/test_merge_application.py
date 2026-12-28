@@ -26,6 +26,7 @@ def _claim(**overrides: object) -> InboxClaim:
         "author": "Test Author",
         "source_type": "letter",
         "date": "2026-12-20",
+        "url": "https://example.com/test-source",
         "market": "AI / Utilities",
         "title": "Test Claim",
         "core_thesis": "Power equipment remains the scarce asset for AI clusters.",
@@ -69,6 +70,7 @@ def test_create_writes_complete_workspace(isolated_data: Path) -> None:
     assert artifacts_dir(thesis.slug).is_dir()
     assert {position.ticker for position in thesis.positions} == {"CCJ", "URA"}
     assert {item.kind for item in thesis.observables} == {"entry", "invalidation"}
+    assert thesis.sources[0].url == "https://example.com/test-source"
     assert thesis.theme_tags == ["uranium", "nuclear-fuel"]
     assert load_inbox_claim("claim-new").triage_status == "approved"
     assert load_changelog(thesis.slug)[-1].action == "created_candidate"
@@ -102,6 +104,7 @@ def test_append_merge_adds_selected_fields_without_rewriting_core(isolated_data:
     assert gev.direction == "short"
     assert any("GEV backlog" in item.description for item in thesis.observables)
     assert thesis.sources[-1].stance == "refines"
+    assert thesis.sources[-1].url == "https://example.com/test-source"
     assert "grid-equipment" in thesis.theme_tags
     assert "ai-capex" in thesis.theme_tags
     assert load_inbox_claim("claim-merge").triage_status == "approved"

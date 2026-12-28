@@ -36,6 +36,108 @@ class Observable(BaseModel):
         return value
 
 
+AssetCategory = Literal["stock", "metals", "bonds", "misc"]
+
+_BOND_TICKERS = {
+    "TLT",
+    "TLH",
+    "TMF",
+    "EDV",
+    "VGLT",
+    "SPTL",
+    "TBT",
+    "IEF",
+    "IEI",
+    "SHY",
+    "SHV",
+    "BIL",
+    "SGOV",
+    "VGSH",
+    "VGIT",
+    "VGLT",
+    "GOVT",
+    "TIP",
+    "LQD",
+    "HYG",
+    "JNK",
+    "BND",
+    "AGG",
+}
+_METAL_TICKERS = {
+    "GLD",
+    "IAU",
+    "SGOL",
+    "SLV",
+    "SIVR",
+    "PPLT",
+    "PALL",
+    "GDX",
+    "GDXJ",
+    "SIL",
+    "COPX",
+    "CPER",
+    "FCX",
+    "SCCO",
+    "NEM",
+    "GOLD",
+    "AEM",
+    "WPM",
+    "AA",
+}
+_MISC_TICKERS = {
+    "UUP",
+    "UDN",
+    "DBC",
+    "PDBC",
+    "GSG",
+    "USO",
+    "UNG",
+    "IBIT",
+    "FBTC",
+    "GBTC",
+    "BITO",
+    "ETHE",
+    "VXX",
+    "UVXY",
+    "SVXY",
+}
+
+
+def infer_asset_category(ticker: str) -> AssetCategory:
+    symbol = ticker.strip().upper()
+    if not symbol:
+        return "misc"
+    if symbol in _BOND_TICKERS:
+        return "bonds"
+    if symbol in _METAL_TICKERS:
+        return "metals"
+    if symbol in _MISC_TICKERS:
+        return "misc"
+    return "stock"
+
+
+def normalize_asset_category(value: object, ticker: str = "") -> AssetCategory:
+    raw = str(value or "").strip().lower()
+    aliases = {
+        "stock": "stock",
+        "stocks": "stock",
+        "equity": "stock",
+        "equities": "stock",
+        "metal": "metals",
+        "metals": "metals",
+        "commodity": "metals",
+        "commodities": "metals",
+        "bond": "bonds",
+        "bonds": "bonds",
+        "rates": "bonds",
+        "misc": "misc",
+        "other": "misc",
+    }
+    if raw in aliases:
+        return aliases[raw]  # type: ignore[return-value]
+    return infer_asset_category(ticker)
+
+
 class Position(BaseModel):
     ticker: str
     direction: Literal["long", "short"] = "long"
@@ -45,6 +147,17 @@ class Position(BaseModel):
     invalidation_price: Optional[float] = None
     leg_type: Literal["primary", "hedge"] = "primary"
     rationale: str = ""
+    category: AssetCategory = "misc"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_category(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        ticker = str(value.get("ticker") or "")
+        if "category" not in value or value.get("category") in {None, ""}:
+            return {**value, "category": infer_asset_category(ticker)}
+        return {**value, "category": normalize_asset_category(value.get("category"), ticker)}
 
 
 class KeyFact(BaseModel):
@@ -115,6 +228,7 @@ class SourceRef(BaseModel):
     date: str
     stance: Literal["supports", "refines", "challenges"]
     summary: str
+    url: str = ""
 
 
 class Thesis(BaseModel):
@@ -271,6 +385,7 @@ class InboxClaim(BaseModel):
     author: str
     source_type: Literal["podcast", "letter", "post", "research"]
     date: str
+    url: str = ""
     market: str
     title: str
     core_thesis: str
@@ -302,6 +417,30 @@ class InboxClaim(BaseModel):
         return normalize_theme_tags(value)
 
 
+class AggregatedClaim(InboxClaim):
+    """Inbox-shaped candidate produced by clustering related extracted theses."""
+
+    source_claim_ids: list[str] = Field(default_factory=list)
+
+
+class AggregationOverview(BaseModel):
+    summary: str = ""
+    clusters: list[str] = Field(default_factory=list)
+    source_count: int = 0
+    generated_at: str = ""
+
+
+class AggregationBook(BaseModel):
+    overview: Optional[AggregationOverview] = None
+    claims: list[AggregatedClaim] = Field(default_factory=list)
+    execution: Optional["ExecutionMeta"] = None
+
+
+class AggregationEnvelope(BaseModel):
+    overview: AggregationOverview = Field(default_factory=AggregationOverview)
+    claims: list[AggregatedClaim] = Field(default_factory=list)
+
+
 class PortfolioAllocation(BaseModel):
     thesis_slug: str
     size_pct: float  # % of total portfolio (0-100)
@@ -312,7 +451,12 @@ class Portfolio(BaseModel):
 
     cash_pct: float
     allocations: list[PortfolioAllocation] = Field(default_factory=list)
+    nav: float = Field(default=100_000.0, gt=0)  # book capital used to convert target % into shares
     updated_at: str
+
+
+class PortfolioUpdate(BaseModel):
+    nav: float = Field(gt=0)
 
 
 class PriceBar(BaseModel):
@@ -334,6 +478,7 @@ class SourceMeta(BaseModel):
     author: str = "Unknown"
     source_type: Literal["podcast", "letter", "post", "research"] = "research"
     date: str
+    url: str = ""
 
 
 class IngestRequest(BaseModel):
@@ -443,6 +588,11 @@ class ResearchMemo(BaseModel):
 
 class IngestResult(BaseModel):
     claims: list[InboxClaim] = Field(default_factory=list)
+    execution: ExecutionMeta
+
+
+class AggregationResult(BaseModel):
+    book: AggregationBook
     execution: ExecutionMeta
 
 
@@ -730,12 +880,21 @@ class TagExposure(BaseModel):
     delta_pct: float
 
 
+class CategoryExposure(BaseModel):
+    category: AssetCategory
+    allocation_pct: float
+    long_pct: float
+    short_pct: float
+    delta_pct: float
+
+
 class PortfolioLive(BaseModel):
     cash_pct: float
     allocated_pct: float
     active_theses: int
     overlap_warnings: list[str] = Field(default_factory=list)
     tag_exposures: list[TagExposure] = Field(default_factory=list)
+    category_exposures: list[CategoryExposure] = Field(default_factory=list)
     rows: list[PortfolioTickerRow] = Field(default_factory=list)
     refreshed_at: str
 
@@ -970,3 +1129,6 @@ class WorkspaceChatResponse(BaseModel):
     reply: str
     mode: Literal["live", "demo"]
     model: str
+
+
+AggregationBook.model_rebuild()

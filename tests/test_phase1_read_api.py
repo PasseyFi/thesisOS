@@ -20,9 +20,9 @@ def test_seeded_workspaces_match_models(isolated_data: Path) -> None:
         "us-curve-steepener",
     } <= slugs
     portfolio = load_portfolio()
-    assert portfolio.cash_pct == 57.0
+    assert portfolio.cash_pct == 58.0
     sizes = {row.thesis_slug: row.size_pct for row in portfolio.allocations}
-    assert sizes["ai-power-bottleneck"] == 23.0
+    assert sizes["ai-power-bottleneck"] == 22.0
     assert sizes["copper-structural-deficit"] == 20.0
     assert "us-curve-steepener" not in sizes
 

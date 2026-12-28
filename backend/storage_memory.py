@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from backend.config import SHOWCASE_HANDLE, SHOWCASE_USER_ID
 from backend.models import (
+    AggregationBook,
     AppSettings,
     ChangelogEntry,
     ChatMessage,
@@ -40,6 +41,7 @@ class MemoryStorage:
         self.sources: dict[tuple[str, str], dict[str, str]] = {}
         self.artifacts: dict[tuple[str, str], dict[str, str]] = {}
         self.inbox: dict[tuple[str, str], InboxClaim] = {}
+        self.aggregations: dict[str, AggregationBook] = {}
         self.portfolios: dict[str, Portfolio] = {}
         self.settings: dict[str, AppSettings] = {}
         self.routines: dict[str, RoutinesFile] = {}
@@ -163,6 +165,12 @@ class MemoryStorage:
 
     def save_inbox_claim(self, user_id: str, claim: InboxClaim) -> None:
         self.inbox[(user_id, claim.id)] = claim
+
+    def load_aggregation_book(self, user_id: str) -> AggregationBook:
+        return self.aggregations.get(user_id, AggregationBook())
+
+    def save_aggregation_book(self, user_id: str, book: AggregationBook) -> None:
+        self.aggregations[user_id] = book
 
     def save_source_text(self, user_id: str, slug: str, filename: str, content: str) -> None:
         self.sources.setdefault((user_id, slug), {})[filename] = content

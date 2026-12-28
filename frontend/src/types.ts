@@ -28,6 +28,7 @@ export type LLMProvider = "openrouter" | "openai" | "anthropic" | "gemini" | "ol
 export type SearchProvider = "duckduckgo" | "tavily" | "brave";
 export type ExpressionStructure = "directional" | "long_short_pair" | "basket";
 export type LegType = "primary" | "hedge";
+export type AssetCategory = "stock" | "metals" | "bonds" | "misc";
 export type PortfolioRowStatus = "intact" | "weakening" | "broken";
 export type PriceSource = "yfinance" | "offline_fallback" | "cache";
 export type RoutineInterval = "15m" | "1h" | "6h" | "daily";
@@ -60,6 +61,7 @@ export interface Position {
   invalidation_price: number | null;
   leg_type: LegType;
   rationale: string;
+  category: AssetCategory;
 }
 
 export interface KeyFact {
@@ -95,6 +97,7 @@ export interface SourceRef {
   date: string;
   stance: SourceStance;
   summary: string;
+  url: string;
 }
 
 export interface Thesis {
@@ -150,6 +153,7 @@ export interface InboxClaim {
   author: string;
   source_type: SourceType;
   date: string;
+  url: string;
   market: string;
   title: string;
   core_thesis: string;
@@ -165,6 +169,28 @@ export interface InboxClaim {
   triage_status: TriageStatus;
 }
 
+export interface AggregatedClaim extends InboxClaim {
+  source_claim_ids: string[];
+}
+
+export interface AggregationOverview {
+  summary: string;
+  clusters: string[];
+  source_count: number;
+  generated_at: string;
+}
+
+export interface AggregationBook {
+  overview: AggregationOverview | null;
+  claims: AggregatedClaim[];
+  execution: ExecutionMeta | null;
+}
+
+export interface AggregationEnvelope {
+  overview: AggregationOverview;
+  claims: AggregatedClaim[];
+}
+
 export interface PortfolioAllocation {
   thesis_slug: string;
   size_pct: number;
@@ -173,7 +199,12 @@ export interface PortfolioAllocation {
 export interface Portfolio {
   cash_pct: number;
   allocations: PortfolioAllocation[];
+  nav: number;
   updated_at: string;
+}
+
+export interface PortfolioUpdate {
+  nav: number;
 }
 
 export interface PriceBar {
@@ -195,6 +226,7 @@ export interface SourceMeta {
   author: string;
   source_type: SourceType;
   date: string;
+  url: string;
 }
 
 export interface IngestRequest {
@@ -308,6 +340,11 @@ export interface ResearchMemo {
 
 export interface IngestResult {
   claims: InboxClaim[];
+  execution: ExecutionMeta;
+}
+
+export interface AggregationResult {
+  book: AggregationBook;
   execution: ExecutionMeta;
 }
 
@@ -467,12 +504,21 @@ export interface TagExposure {
   delta_pct: number;
 }
 
+export interface CategoryExposure {
+  category: AssetCategory;
+  allocation_pct: number;
+  long_pct: number;
+  short_pct: number;
+  delta_pct: number;
+}
+
 export interface PortfolioLive {
   cash_pct: number;
   allocated_pct: number;
   active_theses: number;
   overlap_warnings: string[];
   tag_exposures: TagExposure[];
+  category_exposures: CategoryExposure[];
   rows: PortfolioTickerRow[];
   refreshed_at: string;
 }

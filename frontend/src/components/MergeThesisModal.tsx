@@ -143,6 +143,15 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
 
           <section className="border border-line bg-paper p-4">
             <p className="text-xs uppercase tracking-wide text-muted">{claim.source_title}</p>
+            {claim.url ? (
+              /^https?:\/\//i.test(claim.url) ? (
+                <a className="mt-1 block text-xs text-slate underline" href={claim.url} target="_blank" rel="noreferrer">
+                  {claim.url}
+                </a>
+              ) : (
+                <p className="mt-1 text-xs text-muted">{claim.url}</p>
+              )
+            ) : null}
             <h4 className="serif text-xl">{claim.title}</h4>
             <p className="mt-2 text-sm leading-6">{claim.core_thesis}</p>
             <p className="mt-2 text-sm text-muted">{claim.contrarian_view}</p>

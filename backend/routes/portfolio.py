@@ -12,9 +12,11 @@ from backend.models import (
     ChangelogEntry,
     CioAlert,
     MarketHistory,
+    CategoryExposure,
     Portfolio,
     PortfolioAllocation,
     PortfolioLive,
+    PortfolioUpdate,
     PortfolioRiskReport,
     PortfolioTickerRow,
     SizingMode,
@@ -99,6 +101,39 @@ def tag_exposures(theses: list[Thesis]) -> list[TagExposure]:
     return rows
 
 
+def category_exposures(theses: list[Thesis]) -> list[CategoryExposure]:
+    """Gross and net exposure by ticker category. Each position belongs to one category."""
+    long_pct: dict[str, float] = {}
+    short_pct: dict[str, float] = {}
+    for thesis in theses:
+        if thesis.status not in _OPEN_STATUSES:
+            continue
+        for position in thesis.positions:
+            size = position.size_pct
+            if size <= 0:
+                continue
+            bucket = short_pct if position.direction == "short" else long_pct
+            bucket[position.category] = bucket.get(position.category, 0.0) + size
+
+    order = ("stock", "metals", "bonds", "misc")
+    rows: list[CategoryExposure] = []
+    for category in order:
+        long_value = round(long_pct.get(category, 0.0), 4)
+        short_value = round(short_pct.get(category, 0.0), 4)
+        if long_value == 0 and short_value == 0:
+            continue
+        rows.append(
+            CategoryExposure(
+                category=category,  # type: ignore[arg-type]
+                allocation_pct=round(long_value + short_value, 4),
+                long_pct=long_value,
+                short_pct=short_value,
+                delta_pct=round(long_value - short_value, 4),
+            )
+        )
+    return rows
+
+
 def _overlap_warnings(theses: list[Thesis], portfolio: Portfolio) -> list[str]:
     del portfolio
     warnings = [
@@ -115,6 +150,17 @@ def get_portfolio() -> Portfolio:
         return load_portfolio()
     except StorageError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.patch("/portfolio", response_model=Portfolio)
+def patch_portfolio(payload: PortfolioUpdate) -> Portfolio:
+    try:
+        portfolio = load_portfolio()
+    except StorageError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    updated = portfolio.model_copy(update={"nav": round(payload.nav, 2), "updated_at": _now()})
+    save_portfolio(updated)
+    return updated
 
 
 def _risk_report(
@@ -209,11 +255,17 @@ def apply_portfolio_sizing(payload: ApplySizingRequest) -> PortfolioRiskReport:
     invested = round(sum(row.size_pct for row in allocations), 4)
     if invested > request.max_gross_pct + 0.0001:
         raise HTTPException(status_code=400, detail="Recommended gross exposure exceeds the cap")
+    try:
+        portfolio = load_portfolio()
+    except StorageError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     save_portfolio(
-        Portfolio(
-            cash_pct=round(100.0 - invested, 4),
-            allocations=allocations,
-            updated_at=now,
+        portfolio.model_copy(
+            update={
+                "cash_pct": round(100.0 - invested, 4),
+                "allocations": allocations,
+                "updated_at": now,
+            }
         )
     )
     del modified
@@ -266,6 +318,7 @@ def get_portfolio_live(refresh: bool = Query(default=False)) -> PortfolioLive:
         active_theses=sum(1 for thesis in theses if thesis.status == "active"),
         overlap_warnings=_overlap_warnings(theses, portfolio),
         tag_exposures=tag_exposures(theses),
+        category_exposures=category_exposures(theses),
         rows=rows,
         refreshed_at=_now(),
     )

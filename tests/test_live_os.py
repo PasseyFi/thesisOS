@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 
 from backend.llm import LLMError
 from backend.main import app
-from backend.models import PortfolioLive, Routine, RoutineRun, SettingsPublic, SettingsTestResult
-from backend.storage import load_settings
+from backend.models import Portfolio, PortfolioLive, Routine, RoutineRun, SettingsPublic, SettingsTestResult
+from backend.storage import load_portfolio, load_settings
 
 
 def test_settings_roundtrip_masks_api_key(isolated_data: Path) -> None:
@@ -57,17 +57,20 @@ def test_portfolio_live_returns_ticker_rows(isolated_data: Path) -> None:
     assert "TBT" not in tickers
     assert "SHY" not in tickers
     assert book.active_theses == 2
-    assert book.cash_pct == 57.0
+    assert book.cash_pct == 58.0
     vrt = next(row for row in book.rows if row.ticker == "VRT")
     assert vrt.live_price is not None
     assert vrt.entry_price == 118.0
     assert vrt.invalidation_price == 96.0
     assert vrt.status in {"intact", "weakening", "broken"}
     exposures = {row.tag: row for row in book.tag_exposures}
-    assert exposures["electrification"].allocation_pct == 43.0
-    assert exposures["electrification"].delta_pct == 43.0
-    assert exposures["ai-capex"].allocation_pct == 23.0
+    assert exposures["electrification"].allocation_pct == 42.0
+    assert exposures["electrification"].delta_pct == 42.0
+    assert exposures["ai-capex"].allocation_pct == 22.0
     assert sum(row.allocation_pct for row in book.tag_exposures) > 100.0
+    categories = {row.category: row for row in book.category_exposures}
+    assert categories["stock"].allocation_pct == 22.0
+    assert categories["metals"].allocation_pct == 20.0
 
     sized = client.post(
         "/api/theses/copper-structural-deficit/size",
@@ -99,6 +102,44 @@ def test_portfolio_live_returns_ticker_rows(isolated_data: Path) -> None:
     assert copper.long_pct == 14.0
     assert copper.short_pct == 8.0
     assert copper.delta_pct == 6.0
+
+
+def test_book_nav_survives_sizing_and_can_be_updated(isolated_data: Path) -> None:
+    client = TestClient(app)
+    initial = Portfolio.model_validate(client.get("/api/portfolio").json())
+    assert initial.nav == 100_000.0
+
+    patched = client.patch("/api/portfolio", json={"nav": 250_000.0})
+    assert patched.status_code == 200
+    assert Portfolio.model_validate(patched.json()).nav == 250_000.0
+
+    sized = client.post(
+        "/api/theses/copper-structural-deficit/size",
+        json={
+            "positions": [
+                {
+                    "ticker": "FCX",
+                    "direction": "long",
+                    "size_pct": 12.0,
+                    "role": "primary — large-cap copper producer",
+                    "entry_price": 42.5,
+                    "invalidation_price": 34.0,
+                },
+                {
+                    "ticker": "COPX",
+                    "direction": "long",
+                    "size_pct": 8.0,
+                    "role": "miners basket",
+                    "entry_price": 48.0,
+                    "invalidation_price": 38.0,
+                },
+            ]
+        },
+    )
+    assert sized.status_code == 200
+    stored = load_portfolio()
+    assert stored.nav == 250_000.0
+    assert stored.cash_pct == 58.0
 
 
 def test_price_watchtower_run_now_appends_history(isolated_data: Path) -> None:

@@ -169,6 +169,7 @@ export function PublicThesisView({
                 <thead>
                   <tr className="text-[11px] uppercase tracking-[0.12em] text-muted">
                     <th>Ticker</th>
+                    <th>Category</th>
                     <th>Leg</th>
                     <th>Side</th>
                     <th>Rationale</th>
@@ -179,6 +180,7 @@ export function PublicThesisView({
                   {thesis.positions.map((position) => (
                     <tr key={position.ticker} className="border-t border-line">
                       <td className="mono py-2">{position.ticker}</td>
+                      <td className="capitalize">{position.category ?? "misc"}</td>
                       <td>
                         <span
                           className={`border px-2 py-0.5 text-[11px] uppercase ${
