@@ -68,24 +68,6 @@ flowchart LR
   Store --> PB
 ```
 
-Python modules still live under `backend/desks/`. The UI calls them agents.
-
-## Screenshots
-
-<!-- 1. Thesis dossier and 12-month driver chart
-![Thesis dossier and driver chart](docs/screenshot-dossier.png)
--->
-
-<!-- 2. Portfolio vol-targeting and correlation matrix
-![Portfolio vol-targeting and correlation matrix](docs/screenshot-portfolio.png)
--->
-
-<!-- 3. Context-aware Copilot with peer screening and proposal cards
-![Copilot peer screening and proposal cards](docs/screenshot-copilot.png)
--->
-
-Capture these after `python start.py` and drop the images in `docs/`.
-
 ## Key capabilities
 
 - Multi-step Copilot with `web_search`, yfinance snapshots and financials, pair stats, and driver-formula evaluation
