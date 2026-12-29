@@ -7,10 +7,18 @@ PasseyFi is a local-first investment committee workspace. Agents extract, resear
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green?style=flat-square)]
 
-**Live hosted demo:** not published yet. Run the local quickstart below.
+<p align="center">
+  <a href="https://passey.fi"><strong>Try PasseyFi ↗</strong></a> ·
+  <a href="#why-this-exists"><strong>Why this exists</strong></a> ·
+  <a href="#the-3-stage-workflow"><strong>Workflow</strong></a> ·
+  <a href="#key-capabilities"><strong>Capabilities</strong></a> ·
+  <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="#self-hosted-multi-user"><strong>Self-hosting</strong></a> ·
+  <a href="#repository-structure"><strong>Repository</strong></a>
+</p>
 
-Repository: [github.com/PasseyFi/thesisOS](https://github.com/PasseyFi/thesisOS)
 
 ## Why this exists
 
@@ -24,23 +32,40 @@ Repository: [github.com/PasseyFi/thesisOS](https://github.com/PasseyFi/thesisOS)
 2. **Buildup.** Run **Build investment thesis**, or use Copilot to screen peers on live snapshots and financials. Choose a directional or long/short expression, attach a 12-month driver chart, and write Entry, Confirmation, and Invalidation observables.
 3. **Portfolio integration and discipline.** Activate the thesis, size the book with covariance-based volatility targeting (`Equal-Risk / Inverse-Vol` or `Scale Current`), inspect the correlation matrix, and let Watchtower routines check the observables. Sizing and exits stay in the changelog.
 
-```text
-You (CIO)  —  approve / size / close
-        │
-        ▼
-┌────────────┐  ┌────────────┐  ┌────────────┐  ┌────────────┐
-│  Analyst   │  │  Research  │  │  Copilot   │  │ Watchtower │
-│  + Inbox   │  │  IC case   │  │  + tools   │  │  routines  │
-└────────────┘  └────────────┘  └────────────┘  └────────────┘
-        │              │              │              │
-        └──────────────┴──────┬───────┴──────────────┘
-                              ▼
-                 prompts/*.md  +  ToolRegistry
-                              │
-              ┌───────────────┴───────────────┐
-              ▼                               ▼
-     Local files (data/)              PocketBase (hosted)
-     backend/storage.py               same adapter, STORAGE_BACKEND=pocketbase
+```mermaid
+flowchart LR
+  CIO["You · CIO<br/>approve / size / close"]
+
+  subgraph S1["1 · Ideation"]
+    Fork["Fork public thesis"]
+    Ingest["Ingest source"]
+    Spark["Copilot spark"]
+  end
+
+  subgraph S2["2 · Buildup"]
+    Research["Research agent"]
+    Copilot["Copilot tools"]
+    Case["Expression, chart, observables"]
+  end
+
+  subgraph S3["3 · Portfolio and discipline"]
+    Size["Vol-targeted sizing"]
+    Watch["Watchtower routines"]
+    Log["Changelog"]
+  end
+
+  Store["backend/storage.py"]
+  Files["Local files · data/"]
+  PB["PocketBase · hosted"]
+
+  CIO --> S1 --> S2 --> S3
+  S1 --> Analyst["Analyst agent"]
+  Analyst --> Store
+  Research --> Store
+  Copilot --> Store
+  Watch --> Store
+  Store --> Files
+  Store --> PB
 ```
 
 Python modules still live under `backend/desks/`. The UI calls them agents.
@@ -70,7 +95,7 @@ Capture these after `python start.py` and drop the images in `docs/`.
 - Bring-your-own keys: OpenRouter, OpenAI, Anthropic, Gemini, or Ollama. Demo Mode runs with no key
 - Public dossiers at `/t/<slug>` and public portfolios at `/p/<handle>`, with one-click fork into another book
 
-## Quickstart — local OSS
+## Quickstart
 
 Requires Python 3.11+, Node.js, and pnpm. This path uses structured files. No database and no PocketBase credentials.
 
@@ -181,6 +206,5 @@ Contributors can change agent behavior in `backend/desks/prompts/*.md` and keep 
 ## Development
 
 ```bash
-python -m pytest
-pnpm --dir frontend build
+python start.py
 ```
