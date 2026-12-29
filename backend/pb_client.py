@@ -128,6 +128,9 @@ class PocketBaseClient:
     def update_record(self, collection: str, record_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         return self.request("PATCH", f"/api/collections/{collection}/records/{quote(record_id)}", json=payload)
 
+    def delete_record(self, collection: str, record_id: str) -> None:
+        self.request("DELETE", f"/api/collections/{collection}/records/{quote(record_id)}")
+
     def get_collection(self, name: str) -> dict[str, Any] | None:
         try:
             return self.request("GET", f"/api/collections/{quote(name)}")

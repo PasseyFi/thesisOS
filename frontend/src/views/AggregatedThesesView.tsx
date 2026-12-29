@@ -11,6 +11,7 @@ import {
 import { ClaimTriageLayout } from "../components/ClaimTriageLayout";
 import { MergeDiffCard } from "../components/MergeDiffCard";
 import { MergeThesisModal } from "../components/MergeThesisModal";
+import { AgentCallButton } from "../components/AgentCallButton";
 import { RunBadge } from "../components/RunBadge";
 import { requireHostedSignIn } from "../session";
 import { btnPrimary } from "../ui";
@@ -143,8 +144,8 @@ export function AggregatedThesesView({ onOpenThesis }: AggregatedThesesViewProps
         discard each aggregated thesis.
       </p>
 
-      <button
-        type="button"
+      <AgentCallButton
+        hint="Use the Analyst agent to merge related extracts."
         className={`mt-4 ${btnPrimary}`}
         disabled={busy}
         onClick={() => {
@@ -153,7 +154,7 @@ export function AggregatedThesesView({ onOpenThesis }: AggregatedThesesViewProps
       >
         Aggregate extracted theses
         {running ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-      </button>
+      </AgentCallButton>
       <div className="mt-3">
         <RunBadge execution={execution} />
       </div>

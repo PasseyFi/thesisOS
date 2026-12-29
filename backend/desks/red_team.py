@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from backend.desks.prompts import load_desk_prompt
 from backend.llm import complete_json
 from backend.models import Observable, RedTeamReport, Thesis
 
@@ -75,11 +76,7 @@ def stress_test_thesis(thesis: Thesis) -> RedTeamReport:
     mock = _mock_report(thesis)
     result = complete_json(
         purpose="red_team.stress_test",
-        system_prompt=(
-            "You are the Red Team Desk. Attack the thesis. Return JSON matching RedTeamReport: "
-            "crowding_risks, positioning_risks, bear_case, priced_in, red_team_summary, "
-            "contrarian_view, proposed_observables. Observables must be concrete and falsifiable."
-        ),
+        system_prompt=load_desk_prompt("red_team.md"),
         user_prompt=thesis.model_dump_json(),
         response_model=RedTeamReport,
         mock_override=mock,

@@ -168,9 +168,11 @@ def test_build_ic_case_types_observables_and_pair(isolated_data: Path, monkeypat
     assert "Key facts" in html
     assert "Core thesis" in html
     assert "Legs, rebased to 100" in html
-    assert "Bear case" in html
+    assert "Thesis invalidation" in html
+    assert "Bear case" not in html
+    assert "pre-mortem" not in html.lower()
     assert "/static/dossier-charts.js" in html
-    assert html.index("Core thesis") < html.index("Expression &amp; hedge") < html.index("Bear case")
+    assert html.index("Core thesis") < html.index("Thesis invalidation") < html.index("Expression &amp; hedge")
 
     client = TestClient(app)
     response = client.post("/api/theses/uranium-ic-candidate/build-ic-case")
@@ -252,7 +254,6 @@ def test_discipline_trims_verbose_copy_and_drops_fake_bond_stops() -> None:
     assert all(position.leg_type == "primary" for position in cleaned.positions)
 
     risk = IcRiskDraft(
-        pre_mortem=verbose,
         contrarian_view=verbose,
         observables=[
             Observable(
@@ -295,7 +296,6 @@ def test_discipline_trims_verbose_copy_and_drops_fake_bond_stops() -> None:
     assert all(item.id != "stop-52w" for item in disciplined.observables)
     assert all(item.id != "entry-noise" for item in disciplined.observables)
     assert any(item.ticker == "US10Y" and item.rule_type == "price_rule" for item in disciplined.observables)
-    assert _word_count(disciplined.pre_mortem) <= 22
     assert len([line for line in disciplined.contrarian_view.splitlines() if line.strip()]) == 3
 
 

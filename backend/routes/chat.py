@@ -53,7 +53,7 @@ def post_chat_insight(slug: str, payload: ChatInsightRequest) -> Thesis:
     source = SourceRef(
         id=source_id,
         title="Chat insight",
-        author="ThesisOS Interrogate",
+        author="PasseyFi Interrogate",
         source_type="research",
         date=now[:10],
         stance="refines",

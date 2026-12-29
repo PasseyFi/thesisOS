@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from backend.desks.prompts import load_desk_prompt
 from backend.llm import (
     LLMError,
     _completion_kwargs,
@@ -12,6 +13,7 @@ from backend.llm import (
     _short_error,
     effective_settings,
     is_demo_mode,
+    live_completion,
 )
 from backend.models import ChatMessage, ChatResponse, ChatToolCall, Thesis
 from backend.risk_engine import thesis_risk_summary
@@ -20,18 +22,7 @@ from backend.tools.registry import ToolRegistry, get_registry
 ALLOWED_TOOLS = ("web_search", "get_ticker_snapshot", "get_pair_stats")
 MAX_TOOL_ROUNDS = 3
 
-_SYSTEM_PROMPT = """You are the ThesisOS interrogation desk for one locked research workspace.
-Answer only from the thesis JSON, live ticker snapshots, risk summary, and tool results.
-Be concise, institutional, and specific. Cite tickers in uppercase.
-If you need a fact you do not have, request tools. After tools return, answer in plain prose.
-Never invent prices, yields, or filings.
-
-When you still need tools, return JSON only:
-{"tool_calls":[{"tool":"web_search","args":{"query":"..."}},{"tool":"get_ticker_snapshot","args":{"ticker":"TLT"}},{"tool":"get_pair_stats","args":{"ticker":"TLT","benchmark":"IEF"}}]}
-
-When you can answer, return JSON only:
-{"reply":"..."}
-"""
+_SYSTEM_PROMPT = load_desk_prompt("thesis_chat.md")
 
 
 def _tool_query(name: str, args: dict[str, Any]) -> str:
@@ -117,13 +108,13 @@ def _demo_reply(thesis: Thesis, message: str, snapshots: list[dict[str, Any]]) -
     tape = "; ".join(snapshot_bits) if snapshot_bits else "Live snapshots unavailable in this run."
     if "bear" in lowered:
         return (
-            f"Demo interrogation of {thesis.title}. Strongest bear case on file: {thesis.contrarian_view} "
+            f"Demo interrogation of {thesis.title}. Thesis invalidation on file: {thesis.contrarian_view} "
             f"Tape: {tape}."
         )
     if "liquid" in lowered or "crowd" in lowered:
         return (
-            f"Demo interrogation of {thesis.title}. Liquidity and crowding sit in the pre-mortem: "
-            f"{thesis.pre_mortem or thesis.contrarian_view} Expression tickers: {tickers}. Tape: {tape}."
+            f"Demo interrogation of {thesis.title}. Liquidity and crowding sit in the thesis invalidation: "
+            f"{thesis.contrarian_view} Expression tickers: {tickers}. Tape: {tape}."
         )
     legs = []
     for position in thesis.positions:
@@ -163,16 +154,12 @@ def _coerce_tool_calls(payload: dict[str, Any]) -> list[dict[str, Any]]:
 def _live_complete(messages: list[dict[str, str]]) -> dict[str, Any]:
     settings = effective_settings()
     try:
-        from litellm import completion
-
-        response = completion(
+        response = live_completion(
             messages=messages,
             response_format={"type": "json_object"},
             **_completion_kwargs(settings),
         )
         content = response.choices[0].message.content
-        if not content:
-            raise LLMError("LLM returned empty content")
         return _parse_json_content(content)
     except LLMError:
         raise

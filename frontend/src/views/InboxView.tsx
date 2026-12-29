@@ -11,6 +11,7 @@ import {
 import { ClaimTriageLayout } from "../components/ClaimTriageLayout";
 import { MergeDiffCard } from "../components/MergeDiffCard";
 import { MergeThesisModal } from "../components/MergeThesisModal";
+import { AgentCallButton } from "../components/AgentCallButton";
 import { RunBadge } from "../components/RunBadge";
 import { requireHostedSignIn } from "../session";
 import { btnPrimary, field, textarea } from "../ui";
@@ -133,7 +134,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
   return (
     <div>
       <p className="max-w-2xl text-sm text-muted">
-        Paste a transcript, letter, or post. The Analyst Desk extracts candidate theses with tickers and entry/exit
+        Paste a transcript, letter, or post. The analyst agent extracts candidate theses with tickers and entry/exit
         observables. You decide whether to open a private thesis or append fields to a running thesis.
       </p>
 
@@ -184,8 +185,8 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
-      <button
-        type="button"
+      <AgentCallButton
+        hint="Use the Analyst agent to extract theses."
         className={`mt-3 ${btnPrimary}`}
         disabled={busy}
         onClick={() => {
@@ -194,7 +195,7 @@ export function InboxView({ onOpenThesis }: InboxViewProps) {
       >
         Extract theses
         {extracting ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-      </button>
+      </AgentCallButton>
       <div className="mt-3">
         <RunBadge execution={execution} />
       </div>

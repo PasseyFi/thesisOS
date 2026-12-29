@@ -83,7 +83,7 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
           <div>
             <h3 className="text-xl font-semibold tracking-tight">Merge with running thesis</h3>
             <p className="mt-1 text-sm text-muted">
-              Choose a running thesis, then append the extracted core thesis, bear case, tickers, or entry/exit criteria.
+            Choose a running thesis, then append the extracted core thesis, thesis invalidation, tickers, or entry/exit criteria.
             </p>
           </div>
           <button type="button" className={btnOutline} onClick={onCancel}>
@@ -178,7 +178,7 @@ export function MergeThesisModal({ claim, theses, busy, onCancel, onConfirm }: M
                 onChange={(event) => setAppendBear(event.target.checked)}
               />
               <span>
-                Append bear case
+                Append thesis invalidation
                 {bearAlready ? <span className="ml-2 text-xs text-muted">already on thesis</span> : null}
               </span>
             </label>

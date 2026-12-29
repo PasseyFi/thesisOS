@@ -4,16 +4,13 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from backend.desks.prompts import load_desk_prompt
 from backend.llm import complete_json, current_execution
 from backend.models import ChatMessage, Workspace, WorkspaceChatResponse
 
 MAX_HISTORY = 24
 
-_SYSTEM_PROMPT = """You are the ThesisOS workspace assistant.
-Answer in concise institutional prose. Do not invent prices, filings, or portfolio weights.
-Do not change sizing or overwrite a thesis. If the user asks for a book action, tell them to use the CIO desk.
-Return JSON only: {"reply":"..."}
-"""
+_SYSTEM_PROMPT = load_desk_prompt("workspace.md")
 
 
 class _Reply(BaseModel):

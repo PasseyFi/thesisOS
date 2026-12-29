@@ -1,4 +1,4 @@
-"""Analyst Desk: extract InboxClaims for CIO triage.
+"""Analyst agent: extract InboxClaims for CIO triage.
 
 The desk writes pending claims to the inbox. It never matches a claim onto a
 running thesis and never mutates a thesis or portfolio until the CIO creates
@@ -12,6 +12,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 
+from backend.desks.prompts import load_desk_prompt
 from backend.llm import complete_json
 from backend.models import (
     AggregatedClaim,
@@ -370,32 +371,7 @@ def extract_claims(text: str, meta: SourceMeta) -> tuple[list[InboxClaim], Execu
     mock = _mock_extract(text, meta)
     result = complete_json(
         purpose="analyst.extract_claims",
-        system_prompt=(
-            "You are the Analyst Desk of a hedge fund. Extract at most 8 atomic investment claims "
-            "from the source. Ignore banter and ads. Return ONLY a JSON object with this exact shape:\n"
-            "{\n"
-            '  "claims": [\n'
-            "    {\n"
-            '      "title": "short claim title",\n'
-            '      "core_thesis": "2-3 sentence investment claim",\n'
-            '      "contrarian_view": "strongest bear case",\n'
-            '      "tickers": [{"ticker": "VRT", "direction": "long"}],\n'
-            '      "timeframe": "6-12 months",\n'
-            '      "theme_tags": ["ai-capex", "power-generation"],\n'
-            '      "suggested_observables": [\n'
-            '        {"kind": "entry", "description": "falsifiable entry criterion"},\n'
-            '        {"kind": "invalidation", "description": "falsifiable exit criterion"}\n'
-            "      ]\n"
-            "    }\n"
-            "  ]\n"
-            "}\n"
-            "Use those keys exactly. Do not use keys such as claim, merge_reason, or relationship. "
-            "tickers must be objects with ticker and direction. direction is long or short. "
-            "Use real listed symbols, not acronyms like FOMC or CAPEX. "
-            "theme_tags must be 2-4 lowercase hyphenated exposure tags such as ai-capex, uranium, or us-rates. "
-            "suggested_observables must be entry or exit criteria, including qualitative exits "
-            "such as a Fed dot-plot shift. kind is entry or invalidation."
-        ),
+        system_prompt=load_desk_prompt("analyst.md", "Extract"),
         user_prompt=f"META:\n{meta.model_dump_json()}\n\nSOURCE:\n{text}",
         response_model=ClaimsEnvelope,
         mock_override=mock,
@@ -461,7 +437,7 @@ def research_topic(query: str) -> ResearchMemo:
     }
     result = complete_json(
         purpose="analyst.research_topic",
-        system_prompt="Draft a concise thesis memo as JSON matching the ResearchMemo schema.",
+        system_prompt=load_desk_prompt("analyst.md", "Research"),
         user_prompt=query,
         response_model=ResearchMemo,
         mock_override=mock,
@@ -742,7 +718,7 @@ def discard_claim(claim_id: str) -> InboxClaim:
 def _aggregation_meta() -> SourceMeta:
     return SourceMeta(
         title="Aggregated theses",
-        author="Analyst Desk",
+        author="Analyst agent",
         source_type="research",
         date=_today(),
     )
@@ -851,7 +827,7 @@ def _cluster_to_claim(cluster: list[InboxClaim]) -> dict:
     return {
         "id": _aggregated_id(cluster),
         "source_title": " · ".join(source_titles) or "Aggregated theses",
-        "author": "Analyst Desk",
+        "author": "Analyst agent",
         "source_type": "research",
         "date": _today(),
         "url": " · ".join(dict.fromkeys(claim.url for claim in cluster if claim.url)),
@@ -960,7 +936,7 @@ def coerce_aggregation_envelope(payload: dict, source_claims: list[InboxClaim]) 
                 **item,
                 "id": str(item.get("id") or f"agg-{digest[:12]}"),
                 "source_title": item.get("source_title") or "Aggregated theses",
-                "author": item.get("author") or "Analyst Desk",
+                "author": item.get("author") or "Analyst agent",
                 "source_type": "research",
                 "date": item.get("date") or _today(),
                 "url": item.get("url") or joined_url,
@@ -1003,37 +979,7 @@ def aggregate_extracted_claims() -> AggregationResult:
     ]
     result = complete_json(
         purpose="analyst.aggregate_claims",
-        system_prompt=(
-            "You are the Analyst Desk of a hedge fund. Cluster related extracted theses into aggregated "
-            "candidate theses. Merge claims that share a theme, supply chain, or complementary tickers, "
-            "especially when several sources discuss the same buildout. Prefer baskets of several tickers. "
-            "Keep long and short legs when both appear so the expression can help leverage or delta neutrality. "
-            "Do not invent tickers that are absent from the source claims. Leave unrelated claims as their own "
-            "aggregated candidates. Return ONLY a JSON object with this exact shape:\n"
-            "{\n"
-            '  "overview": {\n'
-            '    "summary": "2-4 sentence overview of the extracted book and how the clusters fit together",\n'
-            '    "clusters": ["short cluster label"]\n'
-            "  },\n"
-            '  "claims": [\n'
-            "    {\n"
-            '      "title": "short aggregated title",\n'
-            '      "core_thesis": "2-4 sentence combined investment claim",\n'
-            '      "contrarian_view": "strongest bear case for the basket",\n'
-            '      "tickers": [{"ticker": "VRT", "direction": "long"}],\n'
-            '      "timeframe": "6-12 months",\n'
-            '      "theme_tags": ["ai-capex"],\n'
-            '      "market": "AI / Utilities",\n'
-            '      "source_claim_ids": ["claim-id"],\n'
-            '      "suggested_observables": [\n'
-            '        {"kind": "entry", "description": "falsifiable entry criterion"},\n'
-            '        {"kind": "invalidation", "description": "falsifiable exit criterion"}\n'
-            "      ]\n"
-            "    }\n"
-            "  ]\n"
-            "}\n"
-            "overview is not a thesis. claims are triage candidates. source_claim_ids must use the input ids."
-        ),
+        system_prompt=load_desk_prompt("analyst.md", "Aggregate"),
         user_prompt=f"PENDING EXTRACTED THESES:\n{compact}",
         response_model=AggregationEnvelope,
         mock_override=mock,
@@ -1058,7 +1004,7 @@ def aggregate_extracted_claims() -> AggregationResult:
                 update={
                     "id": claim_id,
                     "source_title": claim.source_title or "Aggregated theses",
-                    "author": claim.author or "Analyst Desk",
+                    "author": claim.author or "Analyst agent",
                     "source_type": "research",
                     "date": claim.date or _today(),
                     "url": claim.url

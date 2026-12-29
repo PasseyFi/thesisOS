@@ -68,13 +68,14 @@ To run ThesisOS as a multi-user web app with one command (`docker compose up --b
 
 ### VPS deploy (Ubuntu / Debian)
 
-Caddy is the public entry point on port 443. FastAPI and PocketBase stay on the internal Docker network. Locally, leave `DOMAIN` and `PB_DOMAIN` unset: the app is at `https://localhost` and PocketBase Admin is at `https://pb.localhost/_/`.
+Caddy is the public entry point on port 443. FastAPI and PocketBase stay on the internal Docker network. Locally, leave `DOMAINS` and `PB_DOMAIN` unset: the app is at `https://localhost` and PocketBase Admin is at `https://pb.localhost/_/`.
 
 #### Point your domain DNS
 
 In your domain registrar (Cloudflare, Namecheap, and others), create two **A** records:
 
 - `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
+- `www.yourdomain.com` → `<YOUR_VPS_IP>`
 - `pb.yourdomain.com` → `<YOUR_VPS_IP>`
 - If you use Cloudflare, set SSL/TLS to **Full** or **Full (strict)**. Caddy serves both hostnames on port 443.
 
@@ -90,14 +91,14 @@ nano .env
 
 In `.env`, set:
 
-- `DOMAIN=https://yourdomain.com` (ThesisOS site)
-- `PB_DOMAIN=https://pb.yourdomain.com` (PocketBase admin and auth API)
+- `DOMAINS=yourdomain.com,www.yourdomain.com` (ThesisOS site, including www)
+- `PB_DOMAIN=pb.yourdomain.com` (PocketBase admin and auth API)
 - `VITE_PB_URL=https://pb.yourdomain.com`
 - `HOSTED_MODE=true`
 - `STORAGE_BACKEND=pocketbase`
 - `POCKETBASE_ADMIN_EMAIL=...` and a strong `POCKETBASE_ADMIN_PASSWORD=...`
 - `PLATFORM_OPENROUTER_API_KEY=...` (for free starter runs)
-- `CORS_ORIGINS=https://yourdomain.com`
+- `CORS_ORIGINS=https://yourdomain.com,https://www.yourdomain.com`
 
 Compose already forces `STORAGE_BACKEND=pocketbase` and `HOSTED_MODE=true` for the `app` service. Setting them in `.env` keeps the production file explicit.
 

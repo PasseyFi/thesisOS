@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getRoutineHistory, getRoutines, runRoutine, updateRoutine } from "../api";
+import { AgentCallButton } from "../components/AgentCallButton";
 import type { Routine, RoutineInterval, RoutineRun } from "../types";
 import { btnOutline } from "../ui";
 
@@ -66,7 +67,7 @@ export function RoutinesView() {
     <div className="px-6 py-6">
       <h2 className="text-2xl font-semibold tracking-tight">Routines</h2>
       <p className="mt-1 text-sm text-muted">
-        Scheduled Watchtower checks. Price Watchtower uses Python and yfinance only.
+        Scheduled watchtower agent checks. Price rules use Python and yfinance only.
       </p>
       {error ? <p className="mt-3 text-sm text-crimson">{error}</p> : null}
 
@@ -108,8 +109,8 @@ export function RoutinesView() {
                   ))}
                 </select>
               </label>
-              <button
-                type="button"
+              <AgentCallButton
+                hint="Use the Watchtower agent to run this check."
                 className={btnOutline}
                 disabled={busyId === routine.id}
                 onClick={() => {
@@ -117,7 +118,7 @@ export function RoutinesView() {
                 }}
               >
                 Run Now
-              </button>
+              </AgentCallButton>
               <p className="mono text-xs text-muted">
                 Last run {routine.last_run_at ?? "never"}
                 {routine.last_status ? ` · ${routine.last_status}` : ""}

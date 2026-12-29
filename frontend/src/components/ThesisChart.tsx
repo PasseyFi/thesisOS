@@ -24,7 +24,7 @@ export function ThesisChart({
   loading,
 }: ThesisChartProps) {
   if (loading) {
-    return <p className="text-sm text-muted">Loading 6-month price history…</p>;
+    return <p className="text-sm text-muted">Loading 12-month price history…</p>;
   }
   if (!history || history.bars.length === 0) {
     return <p className="text-sm text-muted">No price history available for this ticker.</p>;
@@ -43,7 +43,7 @@ export function ThesisChart({
     <div>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="serif text-xl">
-          <span className="mono">{history.ticker}</span> · 6-month close
+          <span className="mono">{history.ticker}</span> · 12-month close
         </h3>
         <p className="mono text-xs text-muted">
           Last {history.last_close?.toFixed(2) ?? "—"} · {history.as_of ?? "—"} · {history.source}

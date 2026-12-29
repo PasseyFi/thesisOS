@@ -254,7 +254,6 @@ class Thesis(BaseModel):
     expression_strategy: Optional[ExpressionStrategy] = None
     thesis_chart: Optional[ThesisChartSpec] = None
     catalysts: list[Catalyst] = Field(default_factory=list)
-    pre_mortem: str = ""
     conviction: Literal["low", "medium", "high"] = "medium"
     visibility: Literal["private", "public"] = "private"
     forked_from: Optional[str] = None
@@ -549,7 +548,6 @@ class ThesisPatch(BaseModel):
     title: Optional[str] = None
     core_thesis: Optional[str] = None
     contrarian_view: Optional[str] = None
-    pre_mortem: Optional[str] = None
     theme_tags: Optional[list[str]] = None
     observables: Optional[list[Observable]] = None
     positions: Optional[list[Position]] = None
@@ -643,12 +641,37 @@ class TickerSnapshot(BaseModel):
     next_earnings_date: Optional[str] = None
 
 
+class TickerFinancials(BaseModel):
+    ticker: str
+    market_cap: Optional[float] = None
+    total_debt: Optional[float] = None
+    total_cash: Optional[float] = None
+    net_debt: Optional[float] = None
+    ebitda: Optional[float] = None
+    debt_to_equity: Optional[float] = None
+    net_debt_to_ebitda: Optional[float] = None
+    revenue_growth_pct: Optional[float] = None
+    operating_margin_pct: Optional[float] = None
+    free_cash_flow: Optional[float] = None
+    error: Optional[str] = None
+
+
 class PairStats(BaseModel):
     ticker: str
     benchmark: str
     correlation_6m: Optional[float] = None
     beta_6m: Optional[float] = None
     rel_return_6m_pct: Optional[float] = None
+
+
+class DriverFormulaResult(BaseModel):
+    formula: str
+    kind: str = ""
+    tokens: list[str] = Field(default_factory=list)
+    last: Optional[float] = None
+    return_6m_pct: Optional[float] = None
+    last_values: dict[str, float] = Field(default_factory=dict)
+    error: Optional[str] = None
 
 
 class IcExpressionDraft(BaseModel):
@@ -718,7 +741,6 @@ class IcExpressionDraft(BaseModel):
 
 
 class IcRiskDraft(BaseModel):
-    pre_mortem: str = ""
     contrarian_view: str
     observables: list[Observable] = Field(default_factory=list)
 
@@ -1056,6 +1078,109 @@ class ChatInsightRequest(BaseModel):
     summary: str
 
 
+class CopilotChatRequest(BaseModel):
+    message: str
+    history: list[ChatMessage] = Field(default_factory=list)
+    context_type: Literal["global", "thesis", "portfolio"] = "global"
+    context_id: Optional[str] = None
+
+
+class CopilotToolTrace(BaseModel):
+    step: int
+    tool: str
+    args_summary: str
+    result_summary: str
+
+
+class CopilotCreateThesisDraft(BaseModel):
+    title: str
+    market: str = "General"
+    category: str = ""
+    core_thesis: str
+    contrarian_view: str = ""
+    stance: Literal["bull", "bear", "relative_value"] = "bull"
+    timeframe: str = "6-12 months"
+    theme_tags: list[str] = Field(default_factory=list)
+    positions: list[Position] = Field(default_factory=list)
+    thesis_chart: Optional[ThesisChartSpec] = None
+    observables: list[Observable] = Field(default_factory=list)
+    expression_strategy: Optional[ExpressionStrategy] = None
+
+    @field_validator("theme_tags", mode="before")
+    @classmethod
+    def _coerce_tags(cls, value: object) -> object:
+        return normalize_theme_tags(value)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _category_as_market(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        market = str(value.get("market") or "").strip()
+        category = str(value.get("category") or "").strip()
+        if not market and category:
+            return {**value, "market": category}
+        if market and not category:
+            return {**value, "category": market}
+        return value
+
+
+class CopilotUpdateThesisDraft(BaseModel):
+    slug: str = ""
+    title: Optional[str] = None
+    core_thesis: Optional[str] = None
+    contrarian_view: Optional[str] = None
+    positions: Optional[list[Position]] = None
+    add_positions: list[Position] = Field(default_factory=list)
+    thesis_chart: Optional[ThesisChartSpec] = None
+    add_observables: list[Observable] = Field(default_factory=list)
+    observables: Optional[list[Observable]] = None
+    theme_tags: Optional[list[str]] = None
+
+    @field_validator("theme_tags", mode="before")
+    @classmethod
+    def _coerce_tags(cls, value: object) -> object:
+        if value is None:
+            return None
+        return normalize_theme_tags(value)
+
+
+class CopilotResearchNoteDraft(BaseModel):
+    slug: str = ""
+    title: str = "Copilot research note"
+    summary: str
+    tickers: list[str] = Field(default_factory=list)
+    url: str = ""
+
+
+class CopilotProposal(BaseModel):
+    id: str
+    kind: Literal["create_thesis", "update_thesis", "save_research_note"]
+    title: str
+    summary: str
+    create_thesis: Optional[CopilotCreateThesisDraft] = None
+    update_thesis: Optional[CopilotUpdateThesisDraft] = None
+    save_research_note: Optional[CopilotResearchNoteDraft] = None
+
+
+class CopilotChatResponse(BaseModel):
+    reply: str
+    tool_trace: list[CopilotToolTrace] = Field(default_factory=list)
+    proposals: list[CopilotProposal] = Field(default_factory=list)
+    mode: Literal["live", "demo"]
+    model: str
+
+
+class CopilotApplyRequest(BaseModel):
+    proposal: CopilotProposal
+
+
+class CopilotApplyResponse(BaseModel):
+    thesis: Thesis
+    proposal_id: str
+    kind: Literal["create_thesis", "update_thesis", "save_research_note"]
+
+
 class Profile(BaseModel):
     user_id: str
     handle: str
@@ -1129,6 +1254,25 @@ class WorkspaceChatResponse(BaseModel):
     reply: str
     mode: Literal["live", "demo"]
     model: str
+
+
+class ThesisDeleteResponse(BaseModel):
+    slug: str
+    deleted: bool = True
+
+
+class AgentTool(BaseModel):
+    name: str
+    description: str
+    source: Literal["builtin", "python", "mcp"] = "builtin"
+
+
+class AgentCard(BaseModel):
+    id: str
+    name: str
+    role: str
+    prompt: str
+    tools: list[AgentTool] = Field(default_factory=list)
 
 
 AggregationBook.model_rebuild()

@@ -1,1 +1,1 @@
-"""The four ThesisOS investment-committee desks."""
+"""ThesisOS investment-committee desks, including the CIO Copilot."""

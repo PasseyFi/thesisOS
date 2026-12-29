@@ -61,8 +61,8 @@ def test_export_html_matches_publication_layout(isolated_data: Path) -> None:
     assert export.status_code == 200
     assert "text/html" in export.headers["content-type"]
     html = export.text
-    assert "ThesisOS · Public Thesis" in html
-    assert "ThesisOS · Public Dossier" not in html
+    assert "PasseyFi · Public Thesis" in html
+    assert "PasseyFi · Public Dossier" not in html
     assert "Core thesis" in html
     assert "Legs, rebased to 100" in html
     assert "Expression &amp; hedge" in html
@@ -88,11 +88,13 @@ def test_export_html_matches_publication_layout(isolated_data: Path) -> None:
     assert ".metrics .mono { color: var(--accent); }" in html
     core_at = html.index("Core thesis")
     expression_at = html.index("Expression &amp; hedge")
-    bear_at = html.index("Bear case")
+    invalidation_at = html.index("Thesis invalidation")
     observables_at = html.index(">Observables<")
     catalysts_at = html.index("Catalyst calendar")
     facts_at = html.index("Key facts")
-    assert core_at < expression_at < bear_at < observables_at < catalysts_at < facts_at
+    assert core_at < invalidation_at < expression_at < observables_at < catalysts_at < facts_at
+    assert "Bear case" not in html
+    assert "pre-mortem" not in html.lower()
 
 
 def test_chat_demo_mode_returns_tool_traces(isolated_data: Path, monkeypatch) -> None:

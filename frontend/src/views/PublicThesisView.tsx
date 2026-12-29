@@ -1,3 +1,4 @@
+import { Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { exportDossierUrl, forkThesis, getPublicDossier } from "../api";
 import { ChangelogFeed } from "../components/ChangelogFeed";
@@ -86,7 +87,7 @@ export function PublicThesisView({
                 Back to list
               </button>
             ) : null}
-            <p className="text-xs uppercase tracking-[0.16em] text-muted">ThesisOS · Public Dossier</p>
+            <p className="text-xs uppercase tracking-[0.16em] text-muted">PasseyFi · Public Dossier</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btnOutline} onClick={() => void copyLink()}>
@@ -97,7 +98,8 @@ export function PublicThesisView({
               className={btnOutline}
               onClick={() => window.open(exportDossierUrl(slug), "_blank", "noopener,noreferrer")}
             >
-              View / Share
+              <Share2 size={14} aria-hidden="true" />
+              Share
             </button>
             <button
               type="button"
@@ -153,6 +155,8 @@ export function PublicThesisView({
               <section className="border border-line bg-surface p-5">
                 <h2 className="serif text-2xl">Core thesis</h2>
                 <p className="mt-2 text-sm leading-6">{thesis.core_thesis}</p>
+                <h3 className="mt-4 text-sm font-medium">Thesis invalidation</h3>
+                <p className="mt-2 text-sm leading-6">{thesis.contrarian_view}</p>
               </section>
               <section className="border border-line bg-surface p-5">
                 <ThesisSupportChart charts={dossier.charts} loading={false} />
@@ -204,12 +208,6 @@ export function PublicThesisView({
               <div className="mt-4">
                 <LegsChart charts={dossier.charts} loading={false} />
               </div>
-            </section>
-
-            <section className="border border-line bg-surface p-5">
-              <h2 className="serif text-2xl">Bear case</h2>
-              {thesis.pre_mortem ? <p className="mt-2 text-sm">{thesis.pre_mortem}</p> : null}
-              <p className="mt-2 text-sm leading-6">{thesis.contrarian_view}</p>
             </section>
 
             <section className="border border-line bg-surface p-5">

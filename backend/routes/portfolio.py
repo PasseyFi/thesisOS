@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Query
 
 from backend.market_data import get_cached_history, get_price_history
+from backend.tools.market_data import _CHART_LOOKBACK_DAYS
 from backend.models import (
     ApplySizingRequest,
     ChangelogEntry,
@@ -347,4 +348,4 @@ def get_alerts() -> list[CioAlert]:
 
 @router.get("/market/{ticker}", response_model=MarketHistory)
 def get_market(ticker: str) -> MarketHistory:
-    return get_price_history(ticker)
+    return get_price_history(ticker, lookback_days=_CHART_LOOKBACK_DAYS)

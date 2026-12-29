@@ -1,3 +1,4 @@
+import { formatLocaleTime } from "../format";
 import type { ChangelogEntry } from "../types";
 
 interface ChangelogFeedProps {
@@ -18,7 +19,7 @@ export function ChangelogFeed({ entries }: ChangelogFeedProps) {
               <span className="uppercase tracking-wide text-slate">{entry.actor}</span>
               <span className="text-muted"> · {entry.action}</span>
             </p>
-            <p className="mono text-[11px] text-muted">{entry.ts}</p>
+            <p className="mono text-[11px] text-muted">{formatLocaleTime(entry.ts)}</p>
           </div>
           <p className="mt-1 text-sm">{entry.summary}</p>
         </li>

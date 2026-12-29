@@ -1,3 +1,4 @@
+import { Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { exportDossierUrl, forkThesis, getPublicTheses } from "../api";
 import { requireHostedSignIn } from "../session";
@@ -143,7 +144,8 @@ export function AddThesisView({
                     className={btnOutline}
                     onClick={() => window.open(exportDossierUrl(card.slug), "_blank", "noopener,noreferrer")}
                   >
-                    View / Share
+                    <Share2 size={14} aria-hidden="true" />
+                    Share
                   </button>
                   <button
                     type="button"

@@ -10,7 +10,7 @@ interface HelpViewProps {
 const STEPS: { title: string; body: string }[] = [
   {
     title: "1. Find a thesis",
-    body: "Start with an idea worth tracking. Fork a public thesis from the library, write one yourself, or paste a letter, podcast, or post and let the Analyst Desk extract candidate theses from the source.",
+    body: "Start with an idea worth tracking. Fork a public thesis from the library, write one yourself, or paste a letter, podcast, or post and let the analyst agent extract candidate theses from the source.",
   },
   {
     title: "2. Open a thesis dossier",
@@ -18,11 +18,11 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: "3. Stress-test the case",
-    body: "Build the investment case before it is sized. That memo is the investment-committee write-up: expression, bear case, and observables. Move to Active is a separate CIO action that places the thesis on the book. Watchtower checks locked observables. Price rules run in Python; qualitative checks use the research record.",
+    body: "Build the investment case with the research agent before it is sized. That memo is the investment-committee write-up: expression, bear case, and observables. Move to Active is a separate CIO action that places the thesis on the book. The watchtower agent checks locked observables. Price rules run in Python; qualitative checks use the research record.",
   },
   {
     title: "4. Integrate it into the portfolio",
-    body: "Once the thesis is active, it can take a place in the book. Overview shows live prices, P&L, tag exposure, cash, and broken invalidations. You remain the CIO: desks propose, you approve size.",
+    body: "Once the thesis is active, it can take a place in the book. Overview shows live prices, P&L, tag exposure, cash, and broken invalidations. You remain the CIO: agents propose, you approve size.",
   },
   {
     title: "5. Manage risk across the book",
@@ -30,16 +30,16 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: "6. Monitor and close",
-    body: "Routines keep Watchtower running on a schedule. A broken invalidation raises an alert. When the thesis is validated, invalidated, or closed, it leaves the active book and stays on the Closed ledger with its audit trail.",
+    body: "Routines keep the watchtower agent running on a schedule. A broken invalidation raises an alert. A watching thesis that has not been run can be deleted. When an active thesis is validated, invalidated, or closed, it leaves the book and stays on the Closed ledger with its audit trail.",
   },
 ];
 
 export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPortfolio }: HelpViewProps) {
   return (
     <div className="mx-auto max-w-3xl px-6 py-6">
-      <h2 className="text-2xl font-semibold tracking-tight">How ThesisOS works</h2>
+      <h2 className="text-2xl font-semibold tracking-tight">How PasseyFi works</h2>
       <p className="mt-1 text-sm leading-6 text-muted">
-        ThesisOS is a portfolio and thesis lifecycle tool. The job is to find a thesis, keep a falsifiable record of
+        PasseyFi is a portfolio and thesis lifecycle tool. The job is to find a thesis, keep a falsifiable record of
         it, then integrate it into a book with explicit risk limits. Research and sizing stay separate until you
         approve the move.
       </p>
@@ -72,12 +72,12 @@ export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPort
           </li>
           <li>
             <span className="font-medium">Extracted from content.</span> Paste a transcript, letter, or post and extract
-            theses from external content. The Analyst Desk extracts candidate theses. You create a new private thesis,
+            theses from external content. The analyst agent extracts candidate theses. You create a new private thesis,
             merge into a running thesis, or discard.
           </li>
           <li>
             <span className="font-medium">Aggregated from extracts.</span> After several related extracts exist, run
-            Aggregated theses. The Analyst Desk clusters overlapping claims into baskets and writes an overview of the
+            Aggregated theses. The analyst agent clusters overlapping claims into baskets and writes an overview of the
             situation. You still create, merge, or discard each aggregated thesis.
           </li>
         </ul>
@@ -95,7 +95,7 @@ export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPort
       <section className="mt-6 rounded-xl bg-surface p-4 ring-1 ring-ink/10">
         <h3 className="text-base">What stays under your control</h3>
         <p className="mt-2 text-sm leading-6 text-muted">
-          Desks write memos, risk reports, and watchtower checks. They do not silently change portfolio weights or
+          Agents write memos, risk reports, and watchtower checks. They do not silently change portfolio weights or
           overwrite a thesis. Merges, sizing, and closes are CIO actions, and each one is appended to the changelog.
         </p>
       </section>

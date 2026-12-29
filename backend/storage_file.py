@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -211,6 +212,13 @@ def save_thesis(thesis: Thesis) -> None:
     ensure_thesis_workspace(thesis.slug)
     payload = json.dumps(thesis.model_dump(), indent=2, ensure_ascii=False) + "\n"
     _atomic_write_text(thesis_json_path(thesis.slug), payload)
+
+
+def delete_thesis(slug: str) -> None:
+    path = thesis_dir(slug)
+    if not path.is_dir():
+        raise StorageError(f"Missing thesis {slug}")
+    shutil.rmtree(path)
 
 
 def load_changelog(slug: str) -> list[ChangelogEntry]:

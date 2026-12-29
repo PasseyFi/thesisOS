@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { forkThesis, getPublicPortfolio } from "../api";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { formatLocaleTime } from "../format";
 import { requireHostedSignIn } from "../session";
 import type { PublicPortfolioPage } from "../types";
 import { btnPrimary } from "../ui";
@@ -53,7 +54,7 @@ export function PublicPortfolioView({ handle, onForked, dark = false, onToggleTh
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-5xl flex-wrap items-end justify-between gap-3 px-6 py-5">
           <div>
-            <p className="text-xs uppercase tracking-[0.16em] text-muted">ThesisOS · Public Book</p>
+            <p className="text-xs uppercase tracking-[0.16em] text-muted">PasseyFi · Public Book</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">{page?.display_name ?? handle}</h1>
             <p className="mono mt-1 text-sm text-muted">/p/{handle}</p>
           </div>
@@ -139,7 +140,7 @@ export function PublicPortfolioView({ handle, onForked, dark = false, onToggleTh
                 ) : (
                   page.changelog.map((entry) => (
                     <li key={`${entry.ts}-${entry.action}-${entry.summary}`} className="py-2 text-sm">
-                      <span className="mono text-xs text-muted">{entry.ts}</span>
+                      <span className="mono text-xs text-muted">{formatLocaleTime(entry.ts)}</span>
                       <span> — {entry.summary}</span>
                     </li>
                   ))

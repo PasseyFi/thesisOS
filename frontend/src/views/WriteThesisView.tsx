@@ -116,7 +116,7 @@ export function WriteThesisView({ onOpenThesis }: WriteThesisViewProps) {
         />
       </label>
       <label className="mt-3 block text-sm">
-        Bear case
+        Thesis invalidation
         <textarea
           className={`mt-1 h-24 ${textarea}`}
           value={contrarian}

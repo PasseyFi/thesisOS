@@ -10,6 +10,7 @@ import json
 import re
 from datetime import datetime, timezone
 
+from backend.desks.prompts import load_desk_prompt
 from backend.llm import LLMError, complete_json, is_demo_mode
 from backend.models import (
     Catalyst,
@@ -219,7 +220,7 @@ def _demo_expression(thesis: Thesis, context: dict) -> dict:
                 ),
                 KeyFact(
                     claim=f"{primary} is the liquid expression of this thesis.",
-                    source_title="ThesisOS demo research",
+                    source_title="PasseyFi demo research",
                     url="",
                 ),
                 KeyFact(
@@ -316,7 +317,6 @@ def _demo_risk(thesis: Thesis, context: dict) -> dict:
             ).model_dump()
         )
     return {
-        "pre_mortem": f"The {primary} mechanism fails if the regime flips.",
         "contrarian_view": (
             "Fundamental: the original mechanism can stall.\n"
             "Positioning: the trade is already crowded.\n"
@@ -493,13 +493,9 @@ def _discipline_risk(thesis: Thesis, draft: IcRiskDraft, context: dict) -> IcRis
                 data_source="policy releases and primary sources",
             )
         )
-    pre_mortem = _trim_words(" ".join(_sentences(draft.pre_mortem)[:1]), 22) if draft.pre_mortem.strip() else ""
     bear = _bear_bullets(draft.contrarian_view or thesis.contrarian_view)
-    if pre_mortem and pre_mortem.lower() in bear.lower():
-        pre_mortem = ""
     return draft.model_copy(
         update={
-            "pre_mortem": pre_mortem,
             "contrarian_view": bear,
             "observables": entries + confirmations + invalidations,
         }
@@ -531,25 +527,7 @@ def build_ic_case(thesis: Thesis) -> Thesis:
 
     expression_result = complete_json(
         purpose="research.build_ic_case.expression",
-        system_prompt=(
-            "You are the Research Desk building a concise hedge-fund IC case. Return JSON matching "
-            "IcExpressionDraft. Hard limits: core_thesis is at most 2 sentences and 55 words; "
-            "key_facts is 3-4 objects, never plain strings, each with claim (at most 22 words and live numbers), "
-            "source_title, and url; catalysts is at most 3 objects with date_or_window, event, and expected_impact; "
-            "positions is an array of objects with ticker, direction, role, and rationale; "
-            "expression_strategy is an object with structure, rationale, and hedge_rationale; "
-            "Position.rationale is at most 15 words. "
-            "Default expression_strategy.structure to directional. Use long_short_pair or basket only when "
-            "a hedge leg genuinely neutralizes a specific unintended risk, such as equity beta on a single-stock "
-            "short or a DV01-matched curve trade. Never add a low-duration token hedge such as short SHY against "
-            "long TLT. Do not invent portfolio sizes. "
-            "thesis_chart is one supporting chart for the core idea, not a restatement of the trade legs. "
-            "Return an object with title, formula, and note. formula must be yfinance-fetchable: a single ticker "
-            "or macro alias (US10Y, US2Y, DXY, WTI, VIX), a comma-separated overlay of up to 4 tickers, or A/B "
-            "for a ratio such as VRT/SMH. Prefer the factor that would confirm or refute the mechanism. "
-            "Do not invent unpublished series such as Fed dots, surveys, or fund flows; if the idea is rates, "
-            "use US10Y or US2Y. note is at most 22 words on why the chart supports the thesis."
-        ),
+        system_prompt=load_desk_prompt("research.md", "Expression"),
         user_prompt=f"Thesis JSON:\n{thesis.model_dump_json()}\n\nLive context:\n{context_json}",
         response_model=IcExpressionDraft,
         mock_override=_demo_expression(thesis, context),
@@ -561,16 +539,7 @@ def build_ic_case(thesis: Thesis) -> Thesis:
 
     risk_result = complete_json(
         purpose="research.build_ic_case.risk",
-        system_prompt=(
-            "You are the Research Desk writing a concise bear case and observables. Return JSON matching "
-            "IcRiskDraft. contrarian_view must be exactly 3 short bullets covering fundamental, positioning, "
-            "and macro counters, each at most 22 words, separated by newlines. pre_mortem must be empty or one "
-            "sentence and must not repeat the bear case. Observables: 0-1 entry, 1-2 confirmation, 2-3 invalidation, "
-            "each at most 20 words. price_rule is optional and only allowed when a yield, spread, or relative level "
-            "genuinely falsifies the mechanism. Never use a 52-week-low stop on a bond or value trade. Never set an "
-            "entry trigger within 2% of the current price. Prefer regime invalidations such as hawkish Fed repricing "
-            "or sustained bear steepening."
-        ),
+        system_prompt=load_desk_prompt("research.md", "Risk"),
         user_prompt=(
             f"Thesis JSON:\n{thesis.model_dump_json()}\n\nExpression draft:\n{expression.model_dump_json()}\n\n"
             f"Live context:\n{context_json}"
@@ -599,7 +568,6 @@ def build_ic_case(thesis: Thesis) -> Thesis:
             "expression_strategy": expression.expression_strategy,
             "thesis_chart": expression.thesis_chart,
             "catalysts": expression.catalysts,
-            "pre_mortem": risk.pre_mortem,
             "ic_case_built": True,
             "status": next_status,
             "updated_at": _now(),
@@ -893,7 +861,7 @@ def render_dossier_html(
     </button>
   </header>
   <main>
-    <p class="kicker">ThesisOS · Public Thesis</p>
+    <p class="kicker">PasseyFi · Public Thesis</p>
     <h1>{esc(thesis.title)}</h1>
     <p class="meta">{esc(tag_line)}</p>
     {forked}
@@ -907,6 +875,8 @@ def render_dossier_html(
       <section>
         <h2>Core thesis</h2>
         <p>{esc(thesis.core_thesis)}</p>
+        <h3>Thesis invalidation</h3>
+        <ul>{bear_items or "<li>No thesis invalidation written.</li>"}</ul>
       </section>
       <section>
         {context_html}
@@ -924,11 +894,6 @@ def render_dossier_html(
         <h3>Legs, rebased to 100</h3>
         {_chart_slot("chart-legs")}
       </div>
-    </section>
-    <section>
-      <h2>Bear case</h2>
-      {f"<p>{esc(thesis.pre_mortem)}</p>" if thesis.pre_mortem else ""}
-      <ul>{bear_items or "<li>No bear case written.</li>"}</ul>
     </section>
     <section>
       <h2>Observables</h2>

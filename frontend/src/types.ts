@@ -123,7 +123,6 @@ export interface Thesis {
   expression_strategy: ExpressionStrategy | null;
   thesis_chart: ThesisChartSpec | null;
   catalysts: Catalyst[];
-  pre_mortem: string;
   conviction: Conviction;
   visibility: ThesisVisibility;
   forked_from: string | null;
@@ -297,7 +296,6 @@ export interface ThesisPatch {
   title: string | null;
   core_thesis: string | null;
   contrarian_view: string | null;
-  pre_mortem: string | null;
   theme_tags: string[] | null;
   observables: Observable[] | null;
   positions: Position[] | null;
@@ -381,12 +379,37 @@ export interface TickerSnapshot {
   next_earnings_date: string | null;
 }
 
+export interface TickerFinancials {
+  ticker: string;
+  market_cap: number | null;
+  total_debt: number | null;
+  total_cash: number | null;
+  net_debt: number | null;
+  ebitda: number | null;
+  debt_to_equity: number | null;
+  net_debt_to_ebitda: number | null;
+  revenue_growth_pct: number | null;
+  operating_margin_pct: number | null;
+  free_cash_flow: number | null;
+  error: string | null;
+}
+
 export interface PairStats {
   ticker: string;
   benchmark: string;
   correlation_6m: number | null;
   beta_6m: number | null;
   rel_return_6m_pct: number | null;
+}
+
+export interface DriverFormulaResult {
+  formula: string;
+  kind: string;
+  tokens: string[];
+  last: number | null;
+  return_6m_pct: number | null;
+  last_values: Record<string, number>;
+  error: string | null;
 }
 
 export interface IcExpressionDraft {
@@ -400,7 +423,6 @@ export interface IcExpressionDraft {
 }
 
 export interface IcRiskDraft {
-  pre_mortem: string;
   contrarian_view: string;
   observables: Observable[];
 }
@@ -672,6 +694,87 @@ export interface ChatInsightRequest {
   summary: string;
 }
 
+export type CopilotContextType = "global" | "thesis" | "portfolio";
+export type CopilotProposalKind = "create_thesis" | "update_thesis" | "save_research_note";
+
+export interface CopilotChatRequest {
+  message: string;
+  history: ChatMessage[];
+  context_type: CopilotContextType;
+  context_id: string | null;
+}
+
+export interface CopilotToolTrace {
+  step: number;
+  tool: string;
+  args_summary: string;
+  result_summary: string;
+}
+
+export interface CopilotCreateThesisDraft {
+  title: string;
+  market: string;
+  category: string;
+  core_thesis: string;
+  contrarian_view: string;
+  stance: ThesisStance;
+  timeframe: string;
+  theme_tags: string[];
+  positions: Position[];
+  thesis_chart: ThesisChartSpec | null;
+  observables: Observable[];
+  expression_strategy: ExpressionStrategy | null;
+}
+
+export interface CopilotUpdateThesisDraft {
+  slug: string;
+  title: string | null;
+  core_thesis: string | null;
+  contrarian_view: string | null;
+  positions: Position[] | null;
+  add_positions: Position[];
+  thesis_chart: ThesisChartSpec | null;
+  add_observables: Observable[];
+  observables: Observable[] | null;
+  theme_tags: string[] | null;
+}
+
+export interface CopilotResearchNoteDraft {
+  slug: string;
+  title: string;
+  summary: string;
+  tickers: string[];
+  url: string;
+}
+
+export interface CopilotProposal {
+  id: string;
+  kind: CopilotProposalKind;
+  title: string;
+  summary: string;
+  create_thesis: CopilotCreateThesisDraft | null;
+  update_thesis: CopilotUpdateThesisDraft | null;
+  save_research_note: CopilotResearchNoteDraft | null;
+}
+
+export interface CopilotChatResponse {
+  reply: string;
+  tool_trace: CopilotToolTrace[];
+  proposals: CopilotProposal[];
+  mode: ExecutionMode;
+  model: string;
+}
+
+export interface CopilotApplyRequest {
+  proposal: CopilotProposal;
+}
+
+export interface CopilotApplyResponse {
+  thesis: Thesis;
+  proposal_id: string;
+  kind: CopilotProposalKind;
+}
+
 export interface Profile {
   user_id: string;
   handle: string;
@@ -745,4 +848,23 @@ export interface WorkspaceChatResponse {
   reply: string;
   mode: ExecutionMode;
   model: string;
+}
+
+export interface ThesisDeleteResponse {
+  slug: string;
+  deleted: boolean;
+}
+
+export interface AgentTool {
+  name: string;
+  description: string;
+  source: "builtin" | "python" | "mcp";
+}
+
+export interface AgentCard {
+  id: string;
+  name: string;
+  role: string;
+  prompt: string;
+  tools: AgentTool[];
 }

@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 from datetime import date
 
+from backend.desks.prompts import load_desk_prompt
 from backend.llm import complete_json, current_execution, merge_execution
 from backend.market_data import evaluate_price_rule, get_price_history
 from backend.models import ExecutionMeta, Observable, QualitativeCheck, Thesis, WatchtowerReport
@@ -57,11 +58,7 @@ def _evaluate_qualitative(thesis: Thesis, observable: Observable) -> tuple[Obser
     mock = _mock_qualitative(thesis, observable)
     result = complete_json(
         purpose="watchtower.qualitative",
-        system_prompt=(
-            "You are Watchtower. Evaluate one qualitative observable against the thesis sources. "
-            "Return JSON {\"status\": \"holding\"|\"weakening\"|\"broken\", \"evidence\": \"...\"}. "
-            "Do not request or infer raw price candles."
-        ),
+        system_prompt=load_desk_prompt("watchtower.md", "Qualitative"),
         user_prompt=(
             f"THESIS: {thesis.slug}\n"
             f"OBSERVABLE: {observable.model_dump_json()}\n"

@@ -15,7 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from backend.auth import hosted_auth_middleware
 from backend.config import ROOT_DIR, cors_origins, hosted_mode, scheduler_disabled, storage_backend
 from backend.llm import QuotaExhausted
-from backend.routes import aggregation, chat, inbox, me, portfolio, public, routines, settings, theses, workspaces
+from backend.routes import aggregation, agents, chat, copilot, inbox, me, portfolio, public, routines, settings, theses, workspaces
 from backend.scheduler import start_scheduler, stop_scheduler
 from backend.showcase import seed_showcase_data
 from backend.storage import ensure_layout, load_routines_file
@@ -66,12 +66,14 @@ app.include_router(inbox.router)
 app.include_router(aggregation.router)
 app.include_router(theses.router)
 app.include_router(chat.router)
+app.include_router(copilot.router)
 app.include_router(portfolio.router)
 app.include_router(settings.router)
 app.include_router(routines.router)
 app.include_router(me.router)
 app.include_router(public.router)
 app.include_router(workspaces.router)
+app.include_router(agents.router)
 
 if BACKEND_STATIC.is_dir():
     app.mount("/static", StaticFiles(directory=BACKEND_STATIC), name="backend-static")

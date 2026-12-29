@@ -63,7 +63,7 @@ export function SignInModal({ open, onClose, onSignedIn }: SignInModalProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
       <div className="w-full max-w-md rounded-xl bg-surface p-5 shadow-card ring-1 ring-ink/10">
-        <p className="text-[11px] uppercase tracking-[0.16em] text-muted">ThesisOS</p>
+        <p className="text-[11px] uppercase tracking-[0.16em] text-muted">PasseyFi</p>
         <h2 className="mt-1 text-2xl font-semibold tracking-tight">Sign in to run the book</h2>
         <p className="mt-2 text-sm text-muted">
           Fork theses, ingest research, and get 10 free AI runs. Email and password work immediately for local hosted testing.

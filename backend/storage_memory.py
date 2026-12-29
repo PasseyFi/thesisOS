@@ -122,6 +122,15 @@ class MemoryStorage:
         self.sources.setdefault((user_id, thesis.slug), {})
         self.artifacts.setdefault((user_id, thesis.slug), {})
 
+    def delete_thesis(self, user_id: str, slug: str) -> None:
+        key = (user_id, slug)
+        if key not in self.theses:
+            raise StorageError(f"Missing thesis {slug}")
+        self.theses.pop(key, None)
+        self.changelogs.pop(key, None)
+        self.sources.pop(key, None)
+        self.artifacts.pop(key, None)
+
     def list_public_theses(self) -> list[tuple[str, Thesis]]:
         rows = [
             (owner, thesis)

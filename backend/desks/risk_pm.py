@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from backend.desks.prompts import load_desk_prompt
 from backend.llm import complete_json
 from backend.models import Portfolio, RiskPMReport, Thesis
 from backend.storage import list_theses
@@ -81,10 +82,7 @@ def evaluate_portfolio_fit(thesis: Thesis, portfolio: Portfolio) -> RiskPMReport
     }
     result = complete_json(
         purpose="risk_pm.evaluate_fit",
-        system_prompt=(
-            "You are the Risk/PM Desk. Evaluate the thesis against the book. "
-            "Return JSON matching RiskPMReport. Do not invent portfolio mutations."
-        ),
+        system_prompt=load_desk_prompt("risk_pm.md"),
         user_prompt=f"THESIS:\n{thesis.model_dump_json()}\n\nPORTFOLIO:\n{portfolio.model_dump_json()}\n\nFLAGS:\n{flags}",
         response_model=RiskPMReport,
         mock_override=mock,

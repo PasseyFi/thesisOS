@@ -17,16 +17,19 @@ from backend.models import (
     MacroContextChart,
     MarketHistory,
     Observable,
+    DriverFormulaResult,
     PairStats,
     PriceBar,
     RangeGauge,
     Thesis,
     ThesisChartSpec,
     ThesisCharts,
+    TickerFinancials,
     TickerSnapshot,
 )
 
-_LOOKBACK_DAYS = 183  # ~6 months of calendar days
+_LOOKBACK_DAYS = 183  # ~6 months of calendar days, used by snapshots and pair stats
+_CHART_LOOKBACK_DAYS = 366  # ~12 months of calendar days for plotted series
 _YEAR_LOOKBACK_DAYS = 370
 _QUOTE_TTL_SEC = 60
 _QUOTE_CACHE: dict[str, tuple[float, MarketHistory]] = {}
@@ -62,12 +65,12 @@ def _today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-def _offline_history(ticker: str, error: str) -> MarketHistory:
-    """Deterministic synthetic 6-month daily closes so the UI never crashes offline."""
+def _offline_history(ticker: str, error: str, lookback_days: int = _LOOKBACK_DAYS) -> MarketHistory:
+    """Deterministic synthetic daily closes so the UI never crashes offline."""
     seed = sum(ord(ch) for ch in ticker.upper()) or 1
     last = 40.0 + (seed % 280)
     bars: list[PriceBar] = []
-    cursor = _today() - timedelta(days=_LOOKBACK_DAYS)
+    cursor = _today() - timedelta(days=lookback_days)
     price = last * 0.92
     while cursor <= _today():
         if cursor.weekday() < 5:
@@ -124,11 +127,11 @@ def _close_series(frame: object) -> object:
 
 
 def get_price_history(ticker: str, lookback_days: int = _LOOKBACK_DAYS) -> MarketHistory:
-    """Return ~6 months of daily closes. Never raises on network or empty data."""
+    """Return daily closes for the requested window. Never raises on network or empty data."""
     requested = display_ticker(ticker)
     symbol = resolve_symbol(ticker)
     if not requested:
-        return _offline_history("UNKNOWN", "Ticker is empty")
+        return _offline_history("UNKNOWN", "Ticker is empty", lookback_days)
 
     try:
         import yfinance as yf
@@ -145,11 +148,11 @@ def get_price_history(ticker: str, lookback_days: int = _LOOKBACK_DAYS) -> Marke
             threads=False,
         )
         if frame is None or frame.empty:
-            return _offline_history(requested, "yfinance returned no rows")
+            return _offline_history(requested, "yfinance returned no rows", lookback_days)
 
         series = _close_series(frame)
         if series is None:
-            return _offline_history(requested, "yfinance frame missing Close column")
+            return _offline_history(requested, "yfinance frame missing Close column", lookback_days)
 
         bars: list[PriceBar] = []
         for idx, value in series.items():
@@ -168,7 +171,7 @@ def get_price_history(ticker: str, lookback_days: int = _LOOKBACK_DAYS) -> Marke
             bars.append(PriceBar(date=bar_date, close=round(close, 4)))
 
         if not bars:
-            return _offline_history(requested, "yfinance returned no usable closes")
+            return _offline_history(requested, "yfinance returned no usable closes", lookback_days)
 
         return MarketHistory(
             ticker=requested,
@@ -179,7 +182,7 @@ def get_price_history(ticker: str, lookback_days: int = _LOOKBACK_DAYS) -> Marke
             error=None,
         )
     except Exception as exc:  # noqa: BLE001 — market data must never crash the API
-        return _offline_history(requested, f"yfinance error: {exc}")
+        return _offline_history(requested, f"yfinance error: {exc}", lookback_days)
 
 
 def _window_closes(history: MarketHistory, days: int) -> list[float]:
@@ -304,6 +307,196 @@ def pair_stats_from_history(ticker: str, benchmark: str, left: MarketHistory, ri
         correlation_6m=_corr(left_rets, right_rets),
         beta_6m=_beta(left_rets, right_rets),
         rel_return_6m_pct=rel,
+    )
+
+
+def _statement_frame(ticker_obj: object, *attrs: str) -> object:
+    for attr in attrs:
+        frame = getattr(ticker_obj, attr, None)
+        if frame is None:
+            continue
+        if getattr(frame, "empty", False):
+            continue
+        return frame
+    return None
+
+
+def _statement_values(frame: object, names: tuple[str, ...]) -> list[float]:
+    if frame is None:
+        return []
+    index = getattr(frame, "index", None)
+    if index is None:
+        return []
+    lookup = {str(item).strip().lower(): item for item in index}
+    for name in names:
+        row_name = lookup.get(name.lower())
+        if row_name is None:
+            continue
+        try:
+            series = frame.loc[row_name]  # type: ignore[index]
+        except Exception:  # noqa: BLE001 — statement rows vary by issuer
+            continue
+        values: list[float] = []
+        raw_values: list[object]
+        if hasattr(series, "tolist"):
+            listed = series.tolist()
+            raw_values = listed if isinstance(listed, list) else [listed]
+        else:
+            raw_values = [series]
+        for item in raw_values:
+            number = _finite(item)
+            if number is not None:
+                values.append(number)
+        if values:
+            return values
+    return []
+
+
+def _first_statement(frame: object, names: tuple[str, ...]) -> Optional[float]:
+    values = _statement_values(frame, names)
+    return values[0] if values else None
+
+
+def _pct_from_ratio(value: object) -> Optional[float]:
+    number = _finite(value)
+    if number is None:
+        return None
+    if abs(number) <= 1.5:
+        return round(number * 100.0, 2)
+    return round(number, 2)
+
+
+def get_financials(ticker: str) -> TickerFinancials:
+    """Return structured fundamentals. Missing fields stay None; never raises."""
+    requested = display_ticker(ticker) or "UNKNOWN"
+    empty = TickerFinancials(ticker=requested)
+    try:
+        import yfinance as yf
+
+        handle = yf.Ticker(resolve_symbol(requested))
+        info = {}
+        try:
+            info = handle.info or {}
+        except Exception:  # noqa: BLE001 — info is optional
+            info = {}
+        if not isinstance(info, dict):
+            info = {}
+
+        balance = _statement_frame(handle, "balance_sheet", "quarterly_balance_sheet")
+        income = _statement_frame(handle, "financials", "income_stmt", "quarterly_financials", "quarterly_income_stmt")
+        cashflow = _statement_frame(handle, "cashflow", "quarterly_cashflow")
+
+        market_cap = _finite(info.get("marketCap"))
+        total_debt = _first_statement(balance, ("Total Debt", "Long Term Debt", "Net Debt")) or _finite(
+            info.get("totalDebt")
+        )
+        total_cash = _first_statement(
+            balance,
+            ("Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments", "Cash"),
+        ) or _finite(info.get("totalCash"))
+        ebitda = _first_statement(income, ("EBITDA", "Normalized EBITDA")) or _finite(info.get("ebitda"))
+        free_cash_flow = _first_statement(cashflow, ("Free Cash Flow",)) or _finite(info.get("freeCashflow"))
+        debt_to_equity = _finite(info.get("debtToEquity"))
+        revenue_growth_pct = _pct_from_ratio(info.get("revenueGrowth"))
+        if revenue_growth_pct is None:
+            revenues = _statement_values(income, ("Total Revenue", "Operating Revenue", "Revenue"))
+            if len(revenues) >= 2 and revenues[1] != 0:
+                revenue_growth_pct = round(((revenues[0] - revenues[1]) / abs(revenues[1])) * 100.0, 2)
+        operating_margin_pct = _pct_from_ratio(info.get("operatingMargins"))
+        if operating_margin_pct is None:
+            operating_income = _first_statement(income, ("Operating Income", "EBIT"))
+            revenue = _first_statement(income, ("Total Revenue", "Operating Revenue", "Revenue"))
+            if operating_income is not None and revenue not in {None, 0}:
+                operating_margin_pct = round((operating_income / revenue) * 100.0, 2)
+
+        net_debt = None
+        if total_debt is not None and total_cash is not None:
+            net_debt = round(total_debt - total_cash, 2)
+        elif total_debt is not None:
+            net_debt = total_debt
+        net_debt_to_ebitda = None
+        if net_debt is not None and ebitda not in {None, 0}:
+            net_debt_to_ebitda = round(net_debt / ebitda, 2)
+
+        return TickerFinancials(
+            ticker=requested,
+            market_cap=market_cap,
+            total_debt=total_debt,
+            total_cash=total_cash,
+            net_debt=net_debt,
+            ebitda=ebitda,
+            debt_to_equity=debt_to_equity,
+            net_debt_to_ebitda=net_debt_to_ebitda,
+            revenue_growth_pct=revenue_growth_pct,
+            operating_margin_pct=operating_margin_pct,
+            free_cash_flow=free_cash_flow,
+        )
+    except Exception as exc:  # noqa: BLE001 — fundamentals must never crash the API
+        return empty.model_copy(update={"error": f"yfinance error: {exc}"})
+
+
+def evaluate_driver_formula(formula: str) -> DriverFormulaResult:
+    """Evaluate a driver formula and return last values only. Never returns OHLCV."""
+    kind, tokens = parse_chart_formula(formula)
+    requested = (formula or "").strip().upper()
+    if not tokens:
+        return DriverFormulaResult(formula=requested, error="Formula is not yfinance-fetchable")
+    histories = {token: get_price_history(token) for token in tokens}
+    last_values: dict[str, float] = {}
+    for token, history in histories.items():
+        if history.last_close is not None and history.source == "yfinance":
+            last_values[token] = history.last_close
+    if kind == "ratio":
+        left = histories[tokens[0]]
+        right = histories[tokens[1]]
+        if (
+            left.source != "yfinance"
+            or right.source != "yfinance"
+            or left.last_close is None
+            or right.last_close in {None, 0}
+        ):
+            return DriverFormulaResult(
+                formula=requested,
+                kind=kind,
+                tokens=tokens,
+                last_values=last_values,
+                error="Market data unavailable for ratio formula",
+            )
+        last = round(left.last_close / right.last_close, 6)
+        left_map = {bar.date: bar.close for bar in left.bars}
+        ratios: list[float] = []
+        for bar in right.bars:
+            other = left_map.get(bar.date)
+            if other is None or bar.close == 0:
+                continue
+            ratios.append(other / bar.close)
+        return_6m = None
+        if len(ratios) >= 2 and ratios[0] != 0:
+            return_6m = round(((ratios[-1] / ratios[0]) - 1.0) * 100.0, 2)
+        return DriverFormulaResult(
+            formula=requested,
+            kind=kind,
+            tokens=tokens,
+            last=last,
+            return_6m_pct=return_6m,
+            last_values=last_values,
+        )
+    primary = histories[tokens[0]]
+    if primary.source != "yfinance" or primary.last_close is None:
+        return DriverFormulaResult(
+            formula=requested,
+            kind=kind,
+            tokens=tokens,
+            last_values=last_values,
+            error="Market data unavailable for driver formula",
+        )
+    return DriverFormulaResult(
+        formula=requested,
+        kind=kind,
+        tokens=tokens,
+        last=primary.last_close,
+        return_6m_pct=_return_pct(primary),
+        last_values=last_values,
     )
 
 
@@ -565,7 +758,7 @@ def fallback_chart_spec(thesis: Thesis) -> ThesisChartSpec:
     macro = _macro_symbol(thesis)
     if macro:
         return ThesisChartSpec(
-            title=f"{macro} ({resolve_symbol(macro)}) 6M",
+            title=f"{macro} ({resolve_symbol(macro)}) 12M",
             formula=macro,
             rebase=False,
             note="Macro factor behind the thesis.",
@@ -581,7 +774,7 @@ def fallback_chart_spec(thesis: Thesis) -> ThesisChartSpec:
     tickers = _thesis_tickers(thesis)
     primary = tickers[0] if tickers else "SPY"
     if primary == "SPY":
-        return ThesisChartSpec(title="SPY 6M", formula="SPY", rebase=True, note="")
+        return ThesisChartSpec(title="SPY 12M", formula="SPY", rebase=True, note="")
     return ThesisChartSpec(
         title=f"{primary} / SPY",
         formula=f"{primary}/SPY",
@@ -597,16 +790,23 @@ def _default_rebase(kind: str, tokens: list[str]) -> bool:
     return not (token in MACRO_ALIASES or token.startswith("^") or "=" in token)
 
 
+def _chart_title(title: str) -> str:
+    cleaned = title.strip()
+    if cleaned.endswith(" 6M"):
+        return f"{cleaned[:-3]}12M"
+    return cleaned
+
+
 def chart_from_spec(thesis: Thesis, spec: ThesisChartSpec) -> MacroContextChart | None:
     """Build a thesis-support chart from a stored formula. Never sends prices to an LLM."""
     kind, tokens = parse_chart_formula(spec.formula)
     if not tokens:
         return None
-    title = spec.title.strip() or spec.formula.strip()
+    title = _chart_title(spec.title.strip() or spec.formula.strip())
     rebase = spec.rebase if spec.rebase is not None else _default_rebase(kind, tokens)
     if kind == "ratio":
-        left = get_price_history(tokens[0])
-        right = get_price_history(tokens[1])
+        left = get_price_history(tokens[0], lookback_days=_CHART_LOOKBACK_DAYS)
+        right = get_price_history(tokens[1], lookback_days=_CHART_LOOKBACK_DAYS)
         label = f"{tokens[0]} / {tokens[1]}"
         series = _ratio_series(left, right, label)
         if not series.points:
@@ -619,7 +819,14 @@ def chart_from_spec(thesis: Thesis, spec: ThesisChartSpec) -> MacroContextChart 
         )
     series_list = [
         item
-        for item in (_series_from_history(token, get_price_history(token), rebase=rebase) for token in tokens)
+        for item in (
+            _series_from_history(
+                token,
+                get_price_history(token, lookback_days=_CHART_LOOKBACK_DAYS),
+                rebase=rebase,
+            )
+            for token in tokens
+        )
         if item.points
     ]
     if not series_list:
@@ -645,15 +852,21 @@ def _heuristic_context(thesis: Thesis) -> MacroContextChart | None:
         threshold, threshold_label = _macro_threshold(thesis, macro)
         return MacroContextChart(
             kind="macro",
-            title=f"{macro} ({resolve_symbol(macro)}) 6M",
-            series=[_series_from_history(macro, get_price_history(macro), rebase=False)],
+            title=f"{macro} ({resolve_symbol(macro)}) 12M",
+            series=[
+                _series_from_history(
+                    macro,
+                    get_price_history(macro, lookback_days=_CHART_LOOKBACK_DAYS),
+                    rebase=False,
+                )
+            ],
             threshold=threshold,
             threshold_label=threshold_label,
         )
     pair = _relative_pair(thesis)
     if pair and not any(ticker in _BOND_TICKERS for ticker in tickers):
-        left = get_price_history(pair[0])
-        right = get_price_history(pair[1])
+        left = get_price_history(pair[0], lookback_days=_CHART_LOOKBACK_DAYS)
+        right = get_price_history(pair[1], lookback_days=_CHART_LOOKBACK_DAYS)
         label = f"{pair[0]} / {pair[1]}"
         return MacroContextChart(
             kind="relative_strength",
@@ -669,7 +882,10 @@ def build_thesis_charts(thesis: Thesis) -> ThesisCharts:
     leg_tickers = list(tickers)
     if "SPY" not in leg_tickers:
         leg_tickers.append("SPY")
-    legs = [_series_from_history(ticker, get_price_history(ticker), rebase=True) for ticker in leg_tickers]
+    legs = [
+        _series_from_history(ticker, get_price_history(ticker, lookback_days=_CHART_LOOKBACK_DAYS), rebase=True)
+        for ticker in leg_tickers
+    ]
 
     context: MacroContextChart | None = None
     if thesis.thesis_chart and thesis.thesis_chart.formula:

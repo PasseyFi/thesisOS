@@ -6,6 +6,7 @@ export type AppRoute =
   | { kind: "closed" }
   | { kind: "settings" }
   | { kind: "help" }
+  | { kind: "agents" }
   | { kind: "workspace"; slug: string }
   | { kind: "public-thesis"; slug: string }
   | { kind: "public-portfolio"; handle: string };
@@ -28,6 +29,7 @@ export function parsePath(pathname: string): AppRoute {
   if (path === "/closed") return { kind: "closed" };
   if (path === "/settings") return { kind: "settings" };
   if (path === "/help") return { kind: "help" };
+  if (path === "/agents") return { kind: "agents" };
   if (path === "/workspaces") return { kind: "workspace", slug: "default" };
   const workspaceMatch = path.match(new RegExp(`^/workspaces/(${SLUG})$`));
   if (workspaceMatch) return { kind: "workspace", slug: workspaceMatch[1] };
@@ -51,6 +53,7 @@ export function pathFor(route: AppRoute): string {
   if (route.kind === "closed") return "/closed";
   if (route.kind === "settings") return "/settings";
   if (route.kind === "help") return "/help";
+  if (route.kind === "agents") return "/agents";
   if (route.kind === "workspace") return `/workspaces/${route.slug}`;
   if (route.kind === "public-thesis") return `/t/${route.slug}`;
   return `/p/${route.handle}`;

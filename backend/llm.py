@@ -114,14 +114,13 @@ MOCK_RESPONSES: dict[str, dict[str, Any]] = {
         "catalysts": [],
         "stance": "bull",
         "thesis_chart": {
-            "title": "SPY 6M",
+            "title": "SPY 12M",
             "formula": "SPY",
             "rebase": True,
             "note": "Demo supporting chart.",
         },
     },
     "research.build_ic_case.risk": {
-        "pre_mortem": "Demo pre-mortem.",
         "contrarian_view": "Demo contrarian view.",
         "observables": [],
     },
@@ -319,6 +318,64 @@ def _short_error(exc: Exception, limit: int = 480) -> str:
     return f"{text[:limit]}… ({len(text)} chars)"
 
 
+_RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
+_RETRYABLE_MARKERS = (
+    "internal server error",
+    "provider unavailable",
+    "bad gateway",
+    "service unavailable",
+    "gateway timeout",
+    "timeout",
+    "timed out",
+    "overloaded",
+    "rate limit",
+    "temporarily unavailable",
+    "connection reset",
+    "connection aborted",
+    "empty content",
+)
+
+
+def is_transient_llm_error(exc: Exception) -> bool:
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int) and status in _RETRYABLE_STATUS:
+        return True
+    text = str(exc).lower()
+    return any(marker in text for marker in _RETRYABLE_MARKERS)
+
+
+def _retry_delay_seconds(attempt: int) -> float:
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return 0.0
+    return 1.25 * (attempt + 1)
+
+
+def live_completion(**kwargs: Any) -> Any:
+    """Call the live provider, retrying transient OpenRouter/provider failures."""
+    from litellm import completion
+
+    last_error: Exception | None = None
+    attempts = 3
+    for attempt in range(attempts):
+        try:
+            response = completion(**kwargs)
+            content = getattr(response.choices[0].message, "content", None)
+            if not content:
+                raise LLMError("LLM returned empty content")
+            return response
+        except LLMError as exc:
+            last_error = exc
+            if attempt == attempts - 1:
+                raise
+            time.sleep(_retry_delay_seconds(attempt))
+        except Exception as exc:  # noqa: BLE001 — classify provider failures before retrying
+            last_error = exc
+            if attempt == attempts - 1 or not is_transient_llm_error(exc):
+                raise
+            time.sleep(_retry_delay_seconds(attempt))
+    raise last_error or LLMError("Live LLM call failed")
+
+
 def complete_json(
     *,
     purpose: str,
@@ -354,9 +411,7 @@ def complete_json(
     prompt = user_prompt
     for _attempt in range(2):
         try:
-            from litellm import completion
-
-            response = completion(
+            response = live_completion(
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt},
@@ -365,8 +420,6 @@ def complete_json(
                 **_completion_kwargs(settings),
             )
             content = response.choices[0].message.content
-            if not content:
-                raise LLMError("LLM returned empty content")
             payload = _parse_json_content(content)
             if coerce is not None:
                 payload = coerce(payload)
@@ -401,11 +454,9 @@ def test_live_connection() -> tuple[bool, int, str, str | None]:
 
     started = time.perf_counter()
     try:
-        from litellm import completion
-
-        response = completion(
+        response = live_completion(
             messages=[{"role": "user", "content": "Reply with the single word OK."}],
-            max_tokens=8,
+            max_tokens=256,
             **_completion_kwargs(settings),
         )
         content = response.choices[0].message.content

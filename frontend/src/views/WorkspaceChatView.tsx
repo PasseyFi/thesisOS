@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { chatWorkspace, getWorkspace } from "../api";
+import { AgentCallButton } from "../components/AgentCallButton";
 import { requireHostedSignIn } from "../session";
 import type { ChatMessage } from "../types";
 import { btnPrimary, textarea } from "../ui";
@@ -67,7 +68,9 @@ export function WorkspaceChatView({ slug }: WorkspaceChatViewProps) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="border-b border-line px-6 py-4">
         <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-        <p className="mt-1 text-sm text-muted">Simple workspace chat. Messages stay with this workspace.</p>
+        <p className="mt-1 text-sm text-muted">
+          Saved chat thread. This is separate from the copilot agent. Messages stay with this thread.
+        </p>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
         {loading ? <p className="text-sm text-muted">Loading workspace…</p> : null}
@@ -104,13 +107,14 @@ export function WorkspaceChatView({ slug }: WorkspaceChatViewProps) {
           disabled={loading}
         />
         <div className="mt-2 flex justify-end">
-          <button
+          <AgentCallButton
             type="submit"
+            hint="Use the Chat thread agent to reply here."
             className={btnPrimary}
             disabled={busy || loading || !draft.trim()}
           >
             Send
-          </button>
+          </AgentCallButton>
         </div>
       </form>
     </div>

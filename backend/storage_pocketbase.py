@@ -171,6 +171,18 @@ class PocketBaseStorage:
         else:
             self._client.update_record("theses", str(existing["id"]), payload)
 
+    def delete_thesis(self, user_id: str, slug: str) -> None:
+        record = self._thesis_record(user_id, slug)
+        if record is None:
+            raise StorageError(f"Missing thesis {slug}")
+        changelog_rows = self._client.list_records(
+            "changelog",
+            filter_expr=f'user_id="{pb_quote(user_id)}" && thesis_slug="{pb_quote(slug)}"',
+        )
+        for row in changelog_rows:
+            self._client.delete_record("changelog", str(row["id"]))
+        self._client.delete_record("theses", str(record["id"]))
+
     def list_public_theses(self) -> list[tuple[str, Thesis]]:
         records = self._client.list_records("theses", filter_expr='visibility="public"')
         rows = [

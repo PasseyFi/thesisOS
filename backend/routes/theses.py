@@ -28,6 +28,7 @@ from backend.models import (
     SizeRequest,
     Thesis,
     ThesisCharts,
+    ThesisDeleteResponse,
     ThesisDraftRequest,
     ThesisPatch,
     WatchtowerReport,
@@ -45,6 +46,7 @@ from backend.storage import (
     find_public_thesis,
     load_changelog_for,
     copy_thesis_sources_from,
+    delete_thesis,
     save_artifact_text,
     save_portfolio,
     save_thesis,
@@ -273,13 +275,9 @@ def patch_thesis(slug: str, payload: ThesisPatch) -> Thesis:
     if payload.contrarian_view is not None:
         bear = payload.contrarian_view.strip()
         if not bear:
-            raise HTTPException(status_code=400, detail="Bear case cannot be empty")
+            raise HTTPException(status_code=400, detail="Thesis invalidation cannot be empty")
         updates["contrarian_view"] = bear
-        notes.append("bear case")
-
-    if payload.pre_mortem is not None:
-        updates["pre_mortem"] = payload.pre_mortem.strip()
-        notes.append("pre-mortem")
+        notes.append("thesis invalidation")
 
     if payload.theme_tags is not None:
         updates["theme_tags"] = normalize_theme_tags(payload.theme_tags) or thesis.theme_tags
@@ -425,7 +423,7 @@ def post_build_ic_case(slug: str) -> Thesis:
             ts=built.updated_at,
             actor="research",
             action="ic_case_built",
-            summary=f"Research Desk built the IC case for {built.title}.",
+            summary=f"Research agent built the IC case for {built.title}.",
         ),
     )
     return built
@@ -541,3 +539,31 @@ def close_thesis(slug: str, payload: CloseRequest) -> Thesis:
         ),
     )
     return closed
+
+
+@router.delete("/{slug}", response_model=ThesisDeleteResponse)
+def delete_watching_thesis(slug: str) -> ThesisDeleteResponse:
+    thesis = _owned(slug)
+    if thesis.status not in {"watching", "candidate"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Only watching or candidate theses can be deleted. Close an active thesis instead.",
+        )
+    now = _now()
+    portfolio = load_portfolio()
+    allocations = [row for row in portfolio.allocations if row.thesis_slug != slug]
+    invested = round(sum(row.size_pct for row in allocations), 4)
+    save_portfolio(
+        portfolio.model_copy(
+            update={
+                "cash_pct": round(100.0 - invested, 4),
+                "allocations": allocations,
+                "updated_at": now,
+            }
+        )
+    )
+    try:
+        delete_thesis(slug)
+    except StorageError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ThesisDeleteResponse(slug=slug, deleted=True)

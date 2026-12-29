@@ -26,7 +26,7 @@ def test_demo_mode_desks_run_without_api_key(isolated_data: Path) -> None:
     RiskPMReport.model_validate(risk.model_dump())
     WatchtowerReport.model_validate(watch.model_dump())
     assert red.proposed_observables
-    assert risk.cash_pct == 58.0
+    assert risk.cash_pct == 28.0
     assert watch.observables
     assert all(item.rule_type != "price_rule" or item.last_checked for item in watch.observables)
 

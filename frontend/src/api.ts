@@ -30,6 +30,7 @@ import type {
   SizeRequest,
   Thesis,
   ThesisCharts,
+  ThesisDeleteResponse,
   ThesisDraftRequest,
   ThesisPatch,
   WatchtowerReport,
@@ -37,7 +38,12 @@ import type {
   PublicThesisCard,
   ChatRequest,
   ChatResponse,
+  AgentCard,
   ChatInsightRequest,
+  CopilotApplyRequest,
+  CopilotApplyResponse,
+  CopilotChatRequest,
+  CopilotChatResponse,
   MeResponse,
   Profile,
   ProfileUpdate,
@@ -265,6 +271,16 @@ export function closeThesis(slug: string, payload: CloseRequest): Promise<Thesis
   });
 }
 
+export function deleteThesis(slug: string): Promise<ThesisDeleteResponse> {
+  return request<ThesisDeleteResponse>(`/api/theses/${slug}`, {
+    method: "DELETE",
+  });
+}
+
+export function getAgents(): Promise<AgentCard[]> {
+  return request<AgentCard[]>("/api/agents");
+}
+
 export function researchTopic(payload: ResearchRequest): Promise<ResearchMemo> {
   return request<ResearchMemo>("/api/research", {
     method: "POST",
@@ -323,6 +339,20 @@ export function chatThesis(slug: string, payload: ChatRequest): Promise<ChatResp
 
 export function saveChatInsight(slug: string, payload: ChatInsightRequest): Promise<Thesis> {
   return request<Thesis>(`/api/theses/${slug}/chat-insight`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function chatCopilot(payload: CopilotChatRequest): Promise<CopilotChatResponse> {
+  return request<CopilotChatResponse>("/api/copilot/chat", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function applyCopilotProposal(payload: CopilotApplyRequest): Promise<CopilotApplyResponse> {
+  return request<CopilotApplyResponse>("/api/copilot/apply", {
     method: "POST",
     body: JSON.stringify(payload),
   });

@@ -385,7 +385,7 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
         <>
           <h2 className="text-2xl font-semibold tracking-tight">LLM</h2>
           <p className="mt-1 text-sm text-muted">
-            Plug in your own provider key. Saving a key switches ThesisOS from Demo Mode to Live LLM Mode.
+            Plug in your own provider key. Saving a key switches PasseyFi from Demo Mode to Live LLM Mode.
           </p>
       <form
         className="mt-6 space-y-4 border border-line bg-surface p-4"

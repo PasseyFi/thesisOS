@@ -193,6 +193,13 @@ def save_thesis(thesis: Thesis) -> None:
     _hosted_backend().save_thesis(_uid(), thesis)
 
 
+def delete_thesis(slug: str) -> None:
+    if using_file_backend():
+        storage_file.delete_thesis(slug)
+        return
+    _hosted_backend().delete_thesis(_uid(), slug)
+
+
 def find_public_thesis(slug: str) -> tuple[str, Thesis] | None:
     if using_file_backend():
         if not storage_file.thesis_exists(slug):
