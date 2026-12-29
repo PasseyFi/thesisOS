@@ -52,8 +52,8 @@ services:
       - app
       - pocketbase
     environment:
-      DOMAIN: ${DOMAIN:-https://localhost}
-      PB_DOMAIN: ${PB_DOMAIN:-https://pb.localhost}
+      DOMAINS: ${DOMAINS:-localhost}
+      PB_DOMAIN: ${PB_DOMAIN:-pb.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy_data:/data
