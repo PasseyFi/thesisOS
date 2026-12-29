@@ -5,7 +5,6 @@ import {
   Briefcase,
   Circle,
   CircleHelp,
-  Landmark,
   LogOut,
   MessageSquare,
   Moon,
@@ -368,14 +367,14 @@ export default function App() {
               onNavigate={navigate}
               current={route.kind === "portfolio"}
             >
-              <div className="flex size-8 items-center justify-center rounded-lg bg-slate text-paper">
-                <Landmark size={16} />
-              </div>
+              <img
+                src="/favicon.png"
+                alt=""
+                className="size-8 shrink-0 rounded-lg object-cover"
+              />
               <div className="min-w-0">
                 <h1 className="truncate text-[13px] font-medium text-muted">PasseyFi</h1>
-                <p className="truncate text-[11px] text-muted/80">
-                  {me?.hosted_mode ? (hostedSignedOut ? "Public showcase" : "Hosted IC workspace") : "Local IC workspace"}
-                </p>
+                <p className="truncate text-[11px] text-muted/80">AI Financial Harness</p>
               </div>
             </AppLink>
           </div>
