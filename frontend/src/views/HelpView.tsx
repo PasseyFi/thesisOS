@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { btnOutline, btnPrimary } from "../ui";
 
 interface HelpViewProps {
@@ -7,41 +8,105 @@ interface HelpViewProps {
   onGoToPortfolio: () => void;
 }
 
-const STEPS: { title: string; body: string }[] = [
+const STAGES: { step: string; title: string; body: string }[] = [
   {
-    title: "1. Find a thesis",
-    body: "Start with an idea worth tracking. Fork a public thesis from the library, write one yourself, or paste a letter, podcast, or post and let the analyst agent extract candidate theses from the source.",
+    step: "01",
+    title: "Ideation",
+    body: "Fork a public thesis from the library, ingest a transcript, letter, or thread in Add new thesis, or prompt the Copilot agent with a one-line spark.",
   },
   {
-    title: "2. Open a thesis dossier",
-    body: "Each accepted idea becomes a thesis dossier: core thesis, tickers, entry and invalidation observables, sources, and a changelog. Nothing is sized yet. The dossier is the research record.",
+    step: "02",
+    title: "Buildup",
+    body: "Run Build investment thesis, or use Copilot to screen peers on live snapshots and financials. Pick a directional or long/short expression, attach a 12-month driver chart, and write Entry, Confirmation, and Invalidation observables.",
   },
   {
-    title: "3. Stress-test the case",
-    body: "Build the investment case with the research agent before it is sized. That memo is the investment-committee write-up: expression, bear case, and observables. Move to Active is a separate CIO action that places the thesis on the book. The watchtower agent checks locked observables. Price rules run in Python; qualitative checks use the research record.",
-  },
-  {
-    title: "4. Integrate it into the portfolio",
-    body: "Once the thesis is active, it can take a place in the book. Overview shows live prices, P&L, tag exposure, cash, and broken invalidations. You remain the CIO: agents propose, you approve size.",
-  },
-  {
-    title: "5. Manage risk across the book",
-    body: "Risk is book-level, not thesis-level. Overview measures realized vol, correlation, concentration, and stress tests, then suggests weights against a target vol. You review the suggested targets and set size yourself.",
-  },
-  {
-    title: "6. Monitor and close",
-    body: "Routines keep the watchtower agent running on a schedule. A broken invalidation raises an alert. A watching thesis that has not been run can be deleted. When an active thesis is validated, invalidated, or closed, it leaves the book and stays on the Closed ledger with its audit trail.",
+    step: "03",
+    title: "Portfolio & discipline",
+    body: "Activate the thesis, then size the book with Equal-Risk / Inverse-Vol or Scale Current. Read the correlation matrix, keep Watchtower routines on the observables, and record every sizing or exit decision in the changelog.",
   },
 ];
 
+const AGENTS: { name: string; where: string; job: string }[] = [
+  {
+    name: "Analyst agent",
+    where: "Add new thesis",
+    job: "Extract candidate theses from a pasted source, then cluster related extracts into baskets.",
+  },
+  {
+    name: "Research agent",
+    where: "Build investment thesis",
+    job: "Write the case: live web and ticker checks, expression, thesis invalidation, observables, and a driver chart.",
+  },
+  {
+    name: "Copilot agent",
+    where: "Copilot drawer",
+    job: "Screen peers with web search, snapshots, financials, pair stats, and driver formulas. Proposal cards wait for your approval.",
+  },
+  {
+    name: "Watchtower agent",
+    where: "Thesis dossier and Routines",
+    job: "Check observables. Price rules run in Python via yfinance. Qualitative checks use the research record.",
+  },
+];
+
+const FORMULAS: { formula: string; meaning: string }[] = [
+  { formula: "US10Y", meaning: "Macro alias for the 10-year Treasury yield" },
+  { formula: "TLT, IEF, SHY", meaning: "Overlay up to four tickers on one chart" },
+  { formula: "VRT / SMH", meaning: "Ratio of two tickers, rebased to 100" },
+  { formula: "COPPER", meaning: "Macro alias for copper futures" },
+];
+
+async function copyText(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.left = "-9999px";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}
+
+function FormulaRow({ formula, meaning }: { formula: string; meaning: string }) {
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border border-line bg-paper px-3 py-2">
+      <div>
+        <p className="mono text-sm">{formula}</p>
+        <p className="text-xs text-muted">{meaning}</p>
+      </div>
+      <button
+        type="button"
+        className={`${btnOutline} h-8 px-2.5 text-xs`}
+        onClick={() => {
+          void copyText(formula).then((ok) => {
+            if (!ok) return;
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1200);
+          });
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
 export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPortfolio }: HelpViewProps) {
   return (
-    <div className="mx-auto max-w-3xl px-6 py-6">
+    <div className="mx-auto max-w-5xl px-6 py-6">
       <h2 className="text-2xl font-semibold tracking-tight">How PasseyFi works</h2>
-      <p className="mt-1 text-sm leading-6 text-muted">
-        PasseyFi is a portfolio and thesis lifecycle tool. The job is to find a thesis, keep a falsifiable record of
-        it, then integrate it into a book with explicit risk limits. Research and sizing stay separate until you
-        approve the move.
+      <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">
+        Turn a public thesis, a source, or a one-line spark into a falsifiable case, then size it on the book. Agents
+        propose. You approve. Every mutation is appended to the changelog.
       </p>
 
       <div className="mt-5 flex flex-wrap gap-2">
@@ -49,7 +114,7 @@ export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPort
           Open thesis library
         </button>
         <button type="button" className={btnOutline} onClick={onGoToIngest}>
-          Extract theses from external content
+          Extract from a source
         </button>
         <button type="button" className={btnOutline} onClick={onGoToTheses}>
           Open theses
@@ -59,45 +124,89 @@ export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPort
         </button>
       </div>
 
-      <section className="mt-6 rounded-xl bg-surface p-4 ring-1 ring-ink/10">
-        <h3 className="text-base">Four ways a thesis enters the book</h3>
-        <ul className="mt-3 space-y-3 text-sm leading-6">
-          <li>
-            <span className="font-medium">Shared.</span> The thesis library lists public theses. Open one to read the
-            dossier, or fork it into your book and adapt it.
-          </li>
-          <li>
-            <span className="font-medium">Written by you.</span> Use Write a thesis when the idea is already yours.
-            It stays private until you share it. You still lock observables and keep the changelog.
-          </li>
-          <li>
-            <span className="font-medium">Extracted from content.</span> Paste a transcript, letter, or post and extract
-            theses from external content. The analyst agent extracts candidate theses. You create a new private thesis,
-            merge into a running thesis, or discard.
-          </li>
-          <li>
-            <span className="font-medium">Aggregated from extracts.</span> After several related extracts exist, run
-            Aggregated theses. The analyst agent clusters overlapping claims into baskets and writes an overview of the
-            situation. You still create, merge, or discard each aggregated thesis.
-          </li>
-        </ul>
+      <section className="mt-6">
+        <h3 className="text-base font-semibold tracking-tight">The 3-stage process</h3>
+        <ol className="mt-3 grid gap-3 md:grid-cols-3">
+          {STAGES.map((stage, index) => (
+            <li key={stage.step} className="border border-line bg-surface p-4">
+              <p className="mono text-xs text-muted">
+                {stage.step}
+                {index < STAGES.length - 1 ? " →" : ""}
+              </p>
+              <h4 className="mt-1 text-base font-semibold tracking-tight">{stage.title}</h4>
+              <p className="mt-2 text-sm leading-6 text-muted">{stage.body}</p>
+            </li>
+          ))}
+        </ol>
       </section>
 
-      <ol className="mt-6 space-y-3">
-        {STEPS.map((step) => (
-          <li key={step.title} className="rounded-xl bg-surface p-4 ring-1 ring-ink/10">
-            <h3 className="text-base">{step.title}</h3>
-            <p className="mt-2 text-sm leading-6 text-muted">{step.body}</p>
-          </li>
-        ))}
-      </ol>
-
-      <section className="mt-6 rounded-xl bg-surface p-4 ring-1 ring-ink/10">
-        <h3 className="text-base">What stays under your control</h3>
-        <p className="mt-2 text-sm leading-6 text-muted">
-          Agents write memos, risk reports, and watchtower checks. They do not silently change portfolio weights or
-          overwrite a thesis. Merges, sizing, and closes are CIO actions, and each one is appended to the changelog.
+      <section className="mt-6 border border-line bg-surface p-4">
+        <h3 className="text-base font-semibold tracking-tight">How the agents help</h3>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                <th className="pr-3 font-medium">Agent</th>
+                <th className="pr-3 font-medium">Where</th>
+                <th className="font-medium">Job</th>
+              </tr>
+            </thead>
+            <tbody>
+              {AGENTS.map((agent) => (
+                <tr key={agent.name} className="border-b border-line align-top last:border-b-0">
+                  <td className="pr-3 text-sm font-medium">{agent.name}</td>
+                  <td className="pr-3 text-sm text-muted">{agent.where}</td>
+                  <td className="text-sm leading-6 text-muted">{agent.job}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm leading-6 text-muted">
+          Red team, Risk/PM, Interrogation, and Chat thread agents are listed on the Agents page with their prompts and
+          allowed tools. None of them silently change portfolio weights.
         </p>
+      </section>
+
+      <section className="mt-6 grid gap-3 lg:grid-cols-3">
+        <div className="border border-line bg-surface p-4 lg:col-span-1">
+          <h3 className="text-base font-semibold tracking-tight">Driver formula syntax</h3>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Charts plot about 12 months. A formula is a yfinance ticker, a comma overlay of up to four tickers, or an
+            A/B ratio. Macro aliases include US10Y, DXY, WTI, BRENT, GOLD, COPPER, and VIX.
+          </p>
+          <div className="mt-3 space-y-2">
+            {FORMULAS.map((row) => (
+              <FormulaRow key={row.formula} formula={row.formula} meaning={row.meaning} />
+            ))}
+          </div>
+        </div>
+
+        <div className="border border-line bg-surface p-4">
+          <h3 className="text-base font-semibold tracking-tight">Observables</h3>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Entry, Confirmation, and Invalidation are the exit rules on the dossier. Watchtower checks them on demand
+            and on scheduled routines. Price rules such as a close below a level for N sessions run in Python. A broken
+            invalidation raises an alert on Overview.
+          </p>
+          <p className="mt-3 text-sm leading-6 text-muted">
+            Activate places a watching thesis on the book. Close requires a post-mortem note and moves the thesis to the
+            Closed ledger with its audit trail. A watching or candidate thesis that has not been run can be deleted.
+          </p>
+        </div>
+
+        <div className="border border-line bg-surface p-4">
+          <h3 className="text-base font-semibold tracking-tight">Sharing and forking</h3>
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Set <span className="mono">visibility: public</span> on a dossier, then share{" "}
+            <span className="mono">/t/&lt;slug&gt;</span>. Anyone can read a public dossier. Fork copies it into the
+            reader&apos;s book as a private watching thesis with size reset to zero.
+          </p>
+          <p className="mt-3 text-sm leading-6 text-muted">
+            On a hosted account, set a handle in Settings and make the portfolio public to share{" "}
+            <span className="mono">/p/&lt;handle&gt;</span>. Public theses on that page can be forked the same way.
+          </p>
+        </div>
       </section>
     </div>
   );

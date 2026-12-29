@@ -1,150 +1,182 @@
-# ThesisOS
+# PasseyFi
 
-**Open-source AI Hedge Fund OS — 4 specialized desks + You as CIO.**
+**Open-source AI hedge fund OS — turn raw research or a one-line spark into screened theses, 12-month driver charts, vol-targeted portfolios, and Watchtower invalidation checks.**
 
-ThesisOS is a local-first Investment Committee workspace. You paste research, the desks extract and stress-test it, and nothing hits the book until you approve. The product is a decision system with an audit trail.
+PasseyFi is a local-first investment committee workspace. Agents extract, research, and monitor. You remain the CIO: nothing is sized, merged, or closed until you approve it, and every approved mutation is appended to a changelog.
 
-## Architecture
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 
-Four narrow desks run the IC lifecycle. You remain the CIO.
+**Live hosted demo:** not published yet. Run the local quickstart below.
 
-| Desk | Job |
-| --- | --- |
-| **Analyst** | Ingest a transcript, letter, or post. Extract atomic claims. Propose a 4-way merge: `reinforces`, `refines`, `challenges`, or `new`. |
-| **Red Team** | Attack the thesis. Surface crowding, the bear case, what is already priced in, and falsifiable invalidation observables. |
-| **Risk / PM** | Check the thesis against the whole book: ticker and theme overlap, cash %, sizing range, and what to trim. |
-| **Watchtower** | Interrogate locked observables. Price rules run in Python via `yfinance`. Qualitative checks use the LLM. A broken exit trigger raises a CIO alert. |
+Repository: [github.com/PasseyFi/thesisOS](https://github.com/PasseyFi/thesisOS)
+
+## Why this exists
+
+- Retail investors already have endless data and AI reports. They still lack the hedge-fund **process**: expression and hedging, vol-adjusted sizing, explicit invalidations, and an auditable exit.
+- Chat windows forget the book. PasseyFi keeps a dossier per thesis — core claim, tickers, observables, sources, charts, and changelog — so the next decision starts from the record.
+- Agents propose. The CIO approves. Price rules never go to an LLM as raw candles.
+
+## The 3-stage workflow
+
+1. **Ideation.** Fork a public thesis, ingest a podcast transcript, quarterly letter, or thread, or prompt the Copilot agent with a one-line spark.
+2. **Buildup.** Run **Build investment thesis**, or use Copilot to screen peers on live snapshots and financials. Choose a directional or long/short expression, attach a 12-month driver chart, and write Entry, Confirmation, and Invalidation observables.
+3. **Portfolio integration and discipline.** Activate the thesis, size the book with covariance-based volatility targeting (`Equal-Risk / Inverse-Vol` or `Scale Current`), inspect the correlation matrix, and let Watchtower routines check the observables. Sizing and exits stay in the changelog.
 
 ```text
-You (CIO)
-   │  approve / size / close
-   ▼
-┌─────────────┐   ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
-│   Analyst   │   │  Red Team   │   │  Risk / PM  │   │ Watchtower  │
-└─────────────┘   └─────────────┘   └─────────────┘   └─────────────┘
-   │                  │                  │                  │
-   └──────────────────┴────────┬─────────┴──────────────────┘
-                               ▼
-              Structured file workspaces under data/
-              theses/<slug>/thesis.json
-              theses/<slug>/changelog.jsonl
-              theses/<slug>/sources/  artifacts/
-              inbox/     portfolio.json
+You (CIO)  —  approve / size / close
+        │
+        ▼
+┌────────────┐  ┌────────────┐  ┌────────────┐  ┌────────────┐
+│  Analyst   │  │  Research  │  │  Copilot   │  │ Watchtower │
+│  + Inbox   │  │  IC case   │  │  + tools   │  │  routines  │
+└────────────┘  └────────────┘  └────────────┘  └────────────┘
+        │              │              │              │
+        └──────────────┴──────┬───────┴──────────────┘
+                              ▼
+                 prompts/*.md  +  ToolRegistry
+                              │
+              ┌───────────────┴───────────────┐
+              ▼                               ▼
+     Local files (data/)              PocketBase (hosted)
+     backend/storage.py               same adapter, STORAGE_BACKEND=pocketbase
 ```
 
-Local OSS uses structured files and no database. Thesis research lives in `thesis.json`. Personal sizing lives in `portfolio.json`. Every CIO-approved mutation appends a changelog entry. All disk I/O goes through `backend/storage.py`. Hosted deploys switch the same adapter to PocketBase with `STORAGE_BACKEND=pocketbase`.
+Python modules still live under `backend/desks/`. The UI calls them agents.
 
-The console uses a left sidebar: **Theses**, **Portfolio**, **Inbox**, **Routines**, **Closed**, and **Settings**.
+## Screenshots
 
-## Quickstart
+<!-- 1. Thesis dossier and 12-month driver chart
+![Thesis dossier and driver chart](docs/screenshot-dossier.png)
+-->
 
-Requires Python 3.11+, Node.js, and pnpm.
+<!-- 2. Portfolio vol-targeting and correlation matrix
+![Portfolio vol-targeting and correlation matrix](docs/screenshot-portfolio.png)
+-->
+
+<!-- 3. Context-aware Copilot with peer screening and proposal cards
+![Copilot peer screening and proposal cards](docs/screenshot-copilot.png)
+-->
+
+Capture these after `python start.py` and drop the images in `docs/`.
+
+## Key capabilities
+
+- Multi-step Copilot with `web_search`, yfinance snapshots and financials, pair stats, and driver-formula evaluation
+- 12-month driver charts from a ticker, a comma overlay, or an `A/B` ratio, including macro aliases such as `US10Y` and `COPPER`
+- Covariance-based volatility targeting, risk contribution, and a live correlation matrix
+- Deterministic Watchtower price rules in Python; qualitative checks use the research record
+- Bring-your-own keys: OpenRouter, OpenAI, Anthropic, Gemini, or Ollama. Demo Mode runs with no key
+- Public dossiers at `/t/<slug>` and public portfolios at `/p/<handle>`, with one-click fork into another book
+
+## Quickstart — local OSS
+
+Requires Python 3.11+, Node.js, and pnpm. This path uses structured files. No database and no PocketBase credentials.
 
 ```bash
+git clone https://github.com/PasseyFi/thesisOS.git
+cd thesisOS
 python -m pip install -e .
 pnpm --dir frontend install
 python start.py
 ```
 
-Then open [http://127.0.0.1:5173](http://127.0.0.1:5173).
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173).
 
-Demo Mode works with no API key. The repo ships three seeded theses (`ai-power-bottleneck`, `copper-structural-deficit`, `us-curve-steepener`) and deterministic desk fallbacks. To use a live model, open **Settings**, choose OpenRouter or another provider, paste your API key, and save. You can also put keys in `.env`.
+Demo Mode works immediately. The repo seeds three theses: `ai-power-bottleneck`, `copper-structural-deficit`, and `us-curve-steepener`. To use a live model, open **Settings**, choose a provider, paste a key, and save. You can also copy `.env.example` to `.env` and set `OPENROUTER_API_KEY` or another provider key. Leave `STORAGE_BACKEND=file` and `HOSTED_MODE=false`.
 
-`python start.py` launches FastAPI on `:8000` and Vite on `:5173`. Ctrl+C stops both.
+`python start.py` launches FastAPI on `127.0.0.1:8000` and Vite on `127.0.0.1:5173`. Ctrl+C stops both.
 
-The GitHub quickstart stays on `STORAGE_BACKEND=file` and `HOSTED_MODE=false`. No PocketBase credentials are required.
-
-To test hosted auth and sharing locally, start only the dev PocketBase container:
+To test hosted auth locally without the full Docker stack:
 
 ```bash
 docker compose --profile dev up -d pocketbase_dev
 ```
 
-It listens on `127.0.0.1:8090` and is excluded from production `docker compose up`.
+That publishes PocketBase on `127.0.0.1:8090` and stays off during a normal `docker compose up`.
 
-## Hosted deploy
+## Self-hosted multi-user
 
-To run ThesisOS as a multi-user web app with one command (`docker compose up --build` → Caddy + FastAPI + PocketBase), follow [DEPLOY.md](DEPLOY.md). Hosted visitors can browse the public Showcase Fund, sign in with email/password or Google/GitHub, fork theses, and use 10 free AI runs before adding their own OpenRouter key.
-
-### VPS deploy (Ubuntu / Debian)
-
-Caddy is the public entry point on port 443. FastAPI and PocketBase stay on the internal Docker network. Locally, leave `DOMAINS` and `PB_DOMAIN` unset: the app is at `https://localhost` and PocketBase Admin is at `https://pb.localhost/_/`.
-
-#### Point your domain DNS
-
-In your domain registrar (Cloudflare, Namecheap, and others), create two **A** records:
-
-- `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
-- `www.yourdomain.com` → `<YOUR_VPS_IP>`
-- `pb.yourdomain.com` → `<YOUR_VPS_IP>`
-- If you use Cloudflare, set SSL/TLS to **Full** or **Full (strict)**. Caddy serves both hostnames on port 443.
-
-
-#### Clone the repo and set production `.env`
+Caddy, FastAPI, and PocketBase come up with Docker Compose. Full notes are in [DEPLOY.md](DEPLOY.md).
 
 ```bash
-git clone https://github.com/PasseyFi/thesisOS.git /opt/thesisOS
-cd /opt/thesisOS
 cp .env.example .env
-nano .env
+docker compose up --build
 ```
 
-In `.env`, set:
+Locally, leave `DOMAINS` and `PB_DOMAIN` unset. The app is at [https://localhost](https://localhost) and PocketBase Admin is at [https://pb.localhost/_/](https://pb.localhost/_/). The checked-in `Caddyfile` serves HTTPS on port 443 with `tls internal`.
 
-- `DOMAINS=yourdomain.com,www.yourdomain.com` (ThesisOS site, including www)
-- `PB_DOMAIN=pb.yourdomain.com` (PocketBase admin and auth API)
-- `VITE_PB_URL=https://pb.yourdomain.com`
-- `HOSTED_MODE=true`
-- `STORAGE_BACKEND=pocketbase`
-- `POCKETBASE_ADMIN_EMAIL=...` and a strong `POCKETBASE_ADMIN_PASSWORD=...`
-- `PLATFORM_OPENROUTER_API_KEY=...` (for free starter runs)
-- `CORS_ORIGINS=https://yourdomain.com,https://www.yourdomain.com`
+For a VPS, set these in `.env`. `DOMAINS` needs a space after each comma:
 
-Compose already forces `STORAGE_BACKEND=pocketbase` and `HOSTED_MODE=true` for the `app` service. Setting them in `.env` keeps the production file explicit.
+```bash
+DOMAINS=yourdomain.com, www.yourdomain.com
+PB_DOMAIN=pb.yourdomain.com
+VITE_PB_URL=https://pb.yourdomain.com
+CORS_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
+HOSTED_MODE=true
+STORAGE_BACKEND=pocketbase
+POCKETBASE_ADMIN_EMAIL=...
+POCKETBASE_ADMIN_PASSWORD=...
+PLATFORM_OPENROUTER_API_KEY=...
+```
 
-#### Boot it
+Then:
 
 ```bash
 docker compose up -d --build
-docker compose logs -f caddy app pocketbase
 ```
 
-Wait about 15 seconds for Caddy to grab the Let's Encrypt cert, then open:
+Compose forces `STORAGE_BACKEND=pocketbase`, `HOSTED_MODE=true`, and `THESISOS_DISABLE_SCHEDULER=true` for the `app` service. Hosted visitors can browse public dossiers, sign in, fork theses, and use 10 free AI runs before adding their own OpenRouter key. Rebuild `app` after changing `VITE_PB_URL`.
 
-- App: `https://yourdomain.com`
-- PocketBase Admin: `https://pb.yourdomain.com/_/` (enable Google/GitHub OAuth here if you want, setting the OAuth callback URL to `https://pb.yourdomain.com/api/oauth2-redirect`)
+## Repository structure
 
-#### Updating later
-
-```bash
-cd /opt/thesisOS
-git pull
-docker compose up -d --build app
+```text
+thesisOS/
+├── start.py                      # FastAPI :8000 + Vite :5173
+├── pyproject.toml
+├── .env.example
+├── docker-compose.yml            # PocketBase + app + Caddy
+├── Caddyfile                     # DOMAINS → app, PB_DOMAIN → PocketBase
+├── Dockerfile
+├── DEPLOY.md
+├── backend/
+│   ├── main.py
+│   ├── models.py                 # Pydantic schemas
+│   ├── storage.py                # sole file/PocketBase I/O boundary
+│   ├── storage_file.py
+│   ├── storage_pocketbase.py
+│   ├── llm.py                    # LiteLLM + Demo Mode fallbacks
+│   ├── risk_engine.py            # vol targeting, correlation, stress tests
+│   ├── scheduler.py              # local Watchtower routines
+│   ├── desks/
+│   │   ├── analyst.py
+│   │   ├── research.py
+│   │   ├── copilot.py
+│   │   ├── red_team.py
+│   │   ├── risk_pm.py
+│   │   ├── watchtower.py
+│   │   └── prompts/*.md          # editable agent prompts
+│   ├── tools/
+│   │   ├── registry.py           # web_search, yfinance, MCP
+│   │   └── market_data.py        # prices, formulas, price rules
+│   └── routes/
+├── frontend/                     # React + TypeScript + Vite
+│   └── src/
+│       ├── views/                # Overview, theses, Help, public pages
+│       └── types.ts              # mirrors backend/models.py
+├── data/                         # local file workspace
+│   ├── portfolio.json
+│   ├── inbox/
+│   └── theses/<slug>/
+│       ├── thesis.json
+│       ├── changelog.jsonl
+│       ├── sources/
+│       └── artifacts/
+└── tests/
 ```
 
-This rebuilds `app` only. `pocketbase` and `./pb_data` stay in place. Rebuild `app` after changing `VITE_PB_URL`.
-
-#### 6. Backup safety net
-
-Inside PocketBase Admin (`https://pb.yourdomain.com/_/` → **Settings → Backups**), turn on **Auto backups** (for example daily cron `0 3 * * *`, keep last 7). PocketBase zips the SQLite DB and uploaded files into `./pb_data/backups/`, and can push those zips to S3/R2.
-
-## How the 4 Desks Work
-
-1. **Inbox.** Paste a source or use a sample preset. Analyst extracts candidate theses with tickers and entry/exit observables. You Create new thesis, Merge with running thesis, or Discard.
-2. **Red Team.** Run it before sizing. It writes the crowding/bear case and can lock new invalidation observables.
-3. **Risk / PM.** Run it against `portfolio.json`. The dossier shows overlap and a recommended size range. You still set the size.
-4. **Watchtower.** Price observables (`ticker < threshold for N days`, drawdown) are evaluated in Python. Qualitative observables are checked against ingested sources. Broken invalidations surface on the allocation strip.
-
-## Screenshot
-
-![CIO Desk — allocation strip, thesis dossier, and VRT chart with entry and invalidation lines](docs/screenshot-cio-desk.png)
-
-*Screenshot placeholder. Capture the CIO Desk after `python start.py` and drop the image at `docs/screenshot-cio-desk.png`.*
-
-## Roadmap
-
-- Executable PTC invalidation rules
-- Hosted shared theses via PocketBase (see DEPLOY.md)
+Contributors can change agent behavior in `backend/desks/prompts/*.md` and keep every read and write behind `backend/storage.py`.
 
 ## Development
 
