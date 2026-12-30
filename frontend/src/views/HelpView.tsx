@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { btnOutline, btnPrimary } from "../ui";
 
 interface HelpViewProps {
@@ -55,50 +54,6 @@ const FORMULAS: { formula: string; meaning: string }[] = [
   { formula: "VRT / SMH", meaning: "Ratio of two tickers, rebased to 100" },
   { formula: "COPPER", meaning: "Macro alias for copper futures" },
 ];
-
-async function copyText(value: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(value);
-    return true;
-  } catch {
-    const area = document.createElement("textarea");
-    area.value = value;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.left = "-9999px";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  }
-}
-
-function FormulaRow({ formula, meaning }: { formula: string; meaning: string }) {
-  const [copied, setCopied] = useState(false);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border border-line bg-paper px-3 py-2">
-      <div>
-        <p className="mono text-sm">{formula}</p>
-        <p className="text-xs text-muted">{meaning}</p>
-      </div>
-      <button
-        type="button"
-        className={`${btnOutline} h-8 px-2.5 text-xs`}
-        onClick={() => {
-          void copyText(formula).then((ok) => {
-            if (!ok) return;
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1200);
-          });
-        }}
-      >
-        {copied ? "Copied" : "Copy"}
-      </button>
-    </div>
-  );
-}
 
 export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPortfolio }: HelpViewProps) {
   return (
@@ -177,7 +132,10 @@ export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPort
           </p>
           <div className="mt-3 space-y-2">
             {FORMULAS.map((row) => (
-              <FormulaRow key={row.formula} formula={row.formula} meaning={row.meaning} />
+              <div key={row.formula} className="border border-line bg-paper px-3 py-2">
+                <p className="mono text-sm">{row.formula}</p>
+                <p className="text-xs text-muted">{row.meaning}</p>
+              </div>
             ))}
           </div>
         </div>
