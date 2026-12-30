@@ -774,7 +774,7 @@ def run_copilot_chat(
                     id="update-active-thesis",
                     kind="update_thesis",
                     title="Update thesis",
-                    summary="Add the proposed Watchtower observable to the active thesis.",
+                    summary="Add the proposed observable to the active thesis.",
                     update_thesis=CopilotUpdateThesisDraft(
                         slug=request.context_id,
                         add_observables=[

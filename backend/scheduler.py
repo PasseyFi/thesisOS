@@ -1,4 +1,4 @@
-"""Local Watchtower scheduler. Price routines never call an LLM."""
+"""Local Observables agent scheduler. Price routines never call an LLM."""
 
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ def _apply_watchtower(thesis: Thesis, *, qualitative: bool) -> tuple[Thesis, lis
             )
     action = "invalidation_broken" if report.alert else "watchtower_run"
     summary = report.alert_summary or (
-        f"Scheduled Watchtower checked {len(report.observables)} observables on {thesis.slug}."
+        f"Scheduled Observables agent checked {len(report.observables)} observables on {thesis.slug}."
     )
     append_changelog(
         thesis.slug,

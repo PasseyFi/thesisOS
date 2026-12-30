@@ -23,6 +23,7 @@ from backend.models import (
 from backend.storage_file import (
     DEFAULT_WORKSPACE_SLUG,
     StorageError,
+    canonicalize_routines,
     default_routines,
     default_workspace,
     unique_workspace_slug,
@@ -222,6 +223,11 @@ class MemoryStorage:
         payload = self.routines.get(user_id)
         if payload is None:
             payload = RoutinesFile(routines=default_routines(), history=[])
+            self.routines[user_id] = payload
+            return payload
+        routines, changed = canonicalize_routines(payload.routines)
+        if changed:
+            payload = payload.model_copy(update={"routines": routines})
             self.routines[user_id] = payload
         return payload
 

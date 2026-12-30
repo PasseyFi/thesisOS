@@ -13,7 +13,7 @@ class Observable(BaseModel):
     kind: Literal["entry", "invalidation", "confirmation"]
     description: str
     rule_type: Literal["price_rule", "qualitative"]
-    # Optional deterministic Python rule evaluated by Watchtower via yfinance:
+    # Optional deterministic Python rule evaluated by the Observables agent via yfinance:
     ticker: Optional[str] = None
     operator: Optional[Literal["lt", "gt", "pct_below_high"]] = None
     threshold: Optional[float] = None

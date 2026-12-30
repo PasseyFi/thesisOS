@@ -1,6 +1,6 @@
 """yfinance wrapper, macro aliases, snapshots, pair stats, and price rules.
 
-Watchtower must evaluate ``rule_type == "price_rule"`` observables here.
+The Observables agent must evaluate ``rule_type == "price_rule"`` observables here.
 Raw OHLCV candles are never sent to an LLM.
 """
 

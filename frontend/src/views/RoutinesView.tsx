@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getRoutineHistory, getRoutines, runRoutine, updateRoutine } from "../api";
 import { AgentCallButton } from "../components/AgentCallButton";
 import type { Routine, RoutineInterval, RoutineRun } from "../types";
+import { displayObservablesCopy, displayRoutineKind } from "../format";
 import { btnOutline } from "../ui";
 
 const INTERVALS: RoutineInterval[] = ["15m", "1h", "6h", "daily"];
@@ -67,7 +68,7 @@ export function RoutinesView() {
     <div className="px-6 py-6">
       <h2 className="text-2xl font-semibold tracking-tight">Routines</h2>
       <p className="mt-1 text-sm text-muted">
-        Scheduled watchtower agent checks. Price rules use Python and yfinance only.
+        Scheduled Observables agent checks. Price rules use Python and yfinance only.
       </p>
       {error ? <p className="mt-3 text-sm text-crimson">{error}</p> : null}
 
@@ -76,8 +77,8 @@ export function RoutinesView() {
           <article key={routine.id} className="border border-line bg-surface p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="text-lg">{routine.name}</h3>
-                <p className="mono mt-1 text-xs text-muted">{routine.kind}</p>
+                <h3 className="text-lg">{displayObservablesCopy(routine.name)}</h3>
+                <p className="mono mt-1 text-xs text-muted">{displayRoutineKind(routine.kind)}</p>
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -110,7 +111,7 @@ export function RoutinesView() {
                 </select>
               </label>
               <AgentCallButton
-                hint="Use the Watchtower agent to run this check."
+                hint="Use the Observables agent to run this check."
                 className={btnOutline}
                 disabled={busyId === routine.id}
                 onClick={() => {
@@ -134,12 +135,12 @@ export function RoutinesView() {
           <article key={run.id} className="bg-surface px-4 py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-sm">
-                {run.routine_name}{" "}
+                {displayObservablesCopy(run.routine_name)}{" "}
                 <span className={run.status === "ok" ? "text-forest" : "text-crimson"}>{run.status}</span>
               </p>
               <p className="mono text-[11px] text-muted">{run.finished_at}</p>
             </div>
-            <p className="mt-1 text-sm">{run.summary}</p>
+            <p className="mt-1 text-sm">{displayObservablesCopy(run.summary)}</p>
             <p className="mono mt-1 text-xs text-muted">
               Checked {run.theses_checked.join(", ") || "none"}
             </p>

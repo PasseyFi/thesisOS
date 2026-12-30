@@ -87,7 +87,7 @@ _BUILTIN_SPECS: list[dict[str, Any]] = [
     },
     {
         "name": "evaluate_price_rule",
-        "description": "Deterministic Watchtower price-rule evaluation. Not used for Copilot research.",
+        "description": "Deterministic Observables agent price-rule evaluation. Not used for Copilot research.",
         "source": "builtin",
         "schema": {
             "type": "object",

@@ -1,4 +1,4 @@
-"""Watchtower Desk: deterministic price rules + qualitative LLM checks.
+"""Observables agent: deterministic price rules + qualitative LLM checks.
 
 Raw OHLCV candles never enter an LLM prompt.
 """
@@ -20,7 +20,7 @@ def _source_digest(thesis: Thesis) -> str:
     for filename in list_source_files(thesis.slug):
         try:
             text = load_source_text(thesis.slug, filename)
-        except Exception:  # noqa: BLE001 — missing source files must not crash Watchtower
+        except Exception:  # noqa: BLE001 — missing source files must not crash the Observables agent
             continue
         parts.append(text[:1200])
     return "\n".join(parts) if parts else "No ingested sources."

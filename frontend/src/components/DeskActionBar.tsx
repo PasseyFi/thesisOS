@@ -79,7 +79,7 @@ export function DeskActionBar({
           </button>
         ) : null}
         <AgentCallButton
-          hint="Use the Watchtower agent to check observables."
+          hint="Use the Observables agent to check observables."
           className={btnOutline}
           disabled={locked}
           onClick={onCheckObservables}

@@ -29,7 +29,7 @@ def _tool_index() -> dict[str, AgentTool]:
     rows["evaluate_price_rule"] = AgentTool(
         name="evaluate_price_rule",
         description=(
-            "Deterministic Watchtower price-rule evaluation in Python via yfinance. "
+            "Deterministic Observables agent price-rule evaluation in Python via yfinance. "
             "Raw OHLCV candles never enter an LLM prompt."
         ),
         source="python",
@@ -90,7 +90,7 @@ def list_agents() -> list[AgentCard]:
         ),
         AgentCard(
             id="watchtower",
-            name="Watchtower agent",
+            name="Observables agent",
             role="Checks locked observables. Price rules run in Python; qualitative checks use the research record.",
             prompt=load_desk_prompt("watchtower.md"),
             tools=_tools(WATCHTOWER_TOOLS, index),

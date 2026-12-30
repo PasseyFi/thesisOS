@@ -390,7 +390,7 @@ def run_watchtower(slug: str) -> WatchtowerReport:
     save_thesis(thesis.model_copy(update={"observables": report.observables, "updated_at": now}))
     save_artifact_text(slug, "watchtower_report.json", report.model_dump_json(indent=2) + "\n")
     action = "invalidation_broken" if report.alert else "watchtower_run"
-    summary = report.alert_summary or f"Watchtower checked {len(report.observables)} observables on {slug}."
+    summary = report.alert_summary or f"Observables agent checked {len(report.observables)} observables on {slug}."
     append_changelog(
         slug,
         ChangelogEntry(ts=now, actor="watchtower", action=action, summary=summary),

@@ -1,4 +1,4 @@
-"""FastAPI application: CORS, route registration, SPA hosting, and Watchtower scheduler."""
+"""FastAPI application: CORS, route registration, SPA hosting, and Observables agent scheduler."""
 
 from __future__ import annotations
 

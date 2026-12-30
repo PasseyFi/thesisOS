@@ -341,7 +341,7 @@ def default_routines() -> list[Routine]:
     return [
         Routine(
             id="price-watchtower",
-            name="Price Watchtower",
+            name="Price observables",
             kind="price_watchtower",
             enabled=True,
             interval="1h",
@@ -354,6 +354,20 @@ def default_routines() -> list[Routine]:
             interval="daily",
         ),
     ]
+
+
+def canonicalize_routines(routines: list[Routine]) -> tuple[list[Routine], bool]:
+    defaults = {item.id: item.name for item in default_routines()}
+    updated: list[Routine] = []
+    changed = False
+    for routine in routines:
+        expected = defaults.get(routine.id)
+        if expected and routine.name == "Price Watchtower":
+            updated.append(routine.model_copy(update={"name": expected}))
+            changed = True
+        else:
+            updated.append(routine)
+    return updated, changed
 
 
 def settings_file_exists() -> bool:
@@ -385,6 +399,11 @@ def load_routines_file() -> RoutinesFile:
     loaded = RoutinesFile.model_validate(raw)
     if not loaded.routines:
         loaded = loaded.model_copy(update={"routines": default_routines()})
+        save_routines_file(loaded)
+        return loaded
+    routines, changed = canonicalize_routines(loaded.routines)
+    if changed:
+        loaded = loaded.model_copy(update={"routines": routines})
         save_routines_file(loaded)
     return loaded
 

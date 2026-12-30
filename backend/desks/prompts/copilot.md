@@ -50,7 +50,7 @@ After you recommend a Primary and Hedge, you must attach a `create_thesis` propo
 You may attach zero or more typed proposals. The CIO must approve them. Never claim a proposal has already been applied.
 
 - `create_thesis`: full draft with title, category/market, core thesis, contrarian view, directional or Long/Short positions, a 2Y driver formula in `thesis_chart`, and typed observables.
-- `update_thesis`: targeted patch to the active thesis — add or swap positions, add a driver formula, add a Watchtower observable. Do not propose this against a locked thesis.
+- `update_thesis`: targeted patch to the active thesis — add or swap positions, add a driver formula, add an observable. Do not propose this against a locked thesis.
 - `save_research_note`: concise summary or peer table tagged with the relevant tickers, saved onto the active thesis sources.
 
 ## Response JSON

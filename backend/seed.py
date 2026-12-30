@@ -408,7 +408,7 @@ def _changelog_for(slug: str) -> list[ChangelogEntry]:
                 ts="2026-12-18T21:10:00Z",
                 actor="watchtower",
                 action="invalidation_broken",
-                summary="Watchtower marked the VRT crowding invalidation broken and the capex confirmation weakening.",
+                summary="Observables agent marked the VRT crowding invalidation broken and the capex confirmation weakening.",
             ),
         ],
         "copper-structural-deficit": [
@@ -434,7 +434,7 @@ def _changelog_for(slug: str) -> list[ChangelogEntry]:
                 ts="2026-12-18T21:10:00Z",
                 actor="watchtower",
                 action="watchtower_run",
-                summary="Watchtower reported all copper observables holding.",
+                summary="Observables agent reported all copper observables holding.",
             ),
         ],
         "us-curve-steepener": [
@@ -460,7 +460,7 @@ def _changelog_for(slug: str) -> list[ChangelogEntry]:
                 ts="2026-12-18T21:10:00Z",
                 actor="watchtower",
                 action="watchtower_run",
-                summary="Watchtower reported all steepener observables holding.",
+                summary="Observables agent reported all steepener observables holding.",
             ),
         ],
     }

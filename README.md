@@ -1,6 +1,6 @@
 # PasseyFi
 
-**Open-source AI hedge fund OS — turn raw research or a one-line spark into screened theses, 12-month driver charts, vol-targeted portfolios, and Watchtower invalidation checks.**
+**Open-source AI hedge fund OS — turn raw research or a one-line spark into screened theses, 12-month driver charts, vol-targeted portfolios, and Observables agent invalidation checks.**
 
 PasseyFi is a local-first investment committee workspace. Agents extract, research, and monitor. You remain the CIO: nothing is sized, merged, or closed until you approve it, and every approved mutation is appended to a changelog.
 
@@ -30,7 +30,7 @@ PasseyFi is a local-first investment committee workspace. Agents extract, resear
 
 1. **Ideation.** Fork a public thesis, ingest a podcast transcript, quarterly letter, or thread, or prompt the Copilot agent with a one-line spark.
 2. **Buildup.** Run **Build investment thesis**, or use Copilot to screen peers on live snapshots and financials. Choose a directional or long/short expression, attach a 12-month driver chart, and write Entry, Confirmation, and Invalidation observables.
-3. **Portfolio integration and discipline.** Activate the thesis, size the book with covariance-based volatility targeting (`Equal-Risk / Inverse-Vol` or `Scale Current`), inspect the correlation matrix, and let Watchtower routines check the observables. Sizing and exits stay in the changelog.
+3. **Portfolio integration and discipline.** Activate the thesis, size the book with covariance-based volatility targeting (`Equal-Risk / Inverse-Vol` or `Scale Current`), inspect the correlation matrix, and let Observables agent routines check the observables. Sizing and exits stay in the changelog.
 
 ```mermaid
 flowchart LR
@@ -50,7 +50,7 @@ flowchart LR
 
   subgraph S3["3 · Portfolio and discipline"]
     Size["Vol-targeted sizing"]
-    Watch["Watchtower routines"]
+    Watch["Observables routines"]
     Log["Changelog"]
   end
 
@@ -73,7 +73,7 @@ flowchart LR
 - Multi-step Copilot with `web_search`, yfinance snapshots and financials, pair stats, and driver-formula evaluation
 - 12-month driver charts from a ticker, a comma overlay, or an `A/B` ratio, including macro aliases such as `US10Y` and `COPPER`
 - Covariance-based volatility targeting, risk contribution, and a live correlation matrix
-- Deterministic Watchtower price rules in Python; qualitative checks use the research record
+- Deterministic Observables agent price rules in Python; qualitative checks use the research record
 - Bring-your-own keys: OpenRouter, OpenAI, Anthropic, Gemini, or Ollama. Demo Mode runs with no key
 - Public dossiers at `/t/<slug>` and public portfolios at `/p/<handle>`, with one-click fork into another book
 
@@ -155,7 +155,7 @@ thesisOS/
 │   ├── storage_pocketbase.py
 │   ├── llm.py                    # LiteLLM + Demo Mode fallbacks
 │   ├── risk_engine.py            # vol targeting, correlation, stress tests
-│   ├── scheduler.py              # local Watchtower routines
+│   ├── scheduler.py              # local Observables agent routines
 │   ├── desks/
 │   │   ├── analyst.py
 │   │   ├── research.py

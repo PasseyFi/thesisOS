@@ -1,4 +1,4 @@
-"""Scheduled Watchtower routines and run history."""
+"""Scheduled Observables agent routines and run history."""
 
 from __future__ import annotations
 

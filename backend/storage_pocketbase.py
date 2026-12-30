@@ -24,6 +24,7 @@ from backend.pb_client import PocketBaseClient, pb_quote
 from backend.storage_file import (
     DEFAULT_WORKSPACE_SLUG,
     StorageError,
+    canonicalize_routines,
     default_routines,
     default_workspace,
     unique_workspace_slug,
@@ -367,6 +368,11 @@ class PocketBaseStorage:
         loaded = RoutinesFile.model_validate(record.get("data") or {})
         if not loaded.routines:
             loaded = loaded.model_copy(update={"routines": default_routines()})
+            self.save_routines_file(user_id, loaded)
+            return loaded
+        routines, changed = canonicalize_routines(loaded.routines)
+        if changed:
+            loaded = loaded.model_copy(update={"routines": routines})
             self.save_routines_file(user_id, loaded)
         return loaded
 

@@ -54,7 +54,7 @@ def test_agents_catalog_lists_prompts_and_tools(isolated_data: Path) -> None:
         "research": "Research agent",
         "red_team": "Red team agent",
         "risk_pm": "Risk/PM agent",
-        "watchtower": "Watchtower agent",
+        "watchtower": "Observables agent",
         "thesis_chat": "Interrogation agent",
         "workspace": "Chat thread agent",
     }

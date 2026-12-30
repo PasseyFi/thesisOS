@@ -21,7 +21,7 @@ const STAGES: { step: string; title: string; body: string }[] = [
   {
     step: "03",
     title: "Portfolio & discipline",
-    body: "Activate the thesis, then size the book with Equal-Risk / Inverse-Vol or Scale Current. Read the correlation matrix, keep Watchtower routines on the observables, and record every sizing or exit decision in the changelog.",
+    body: "Activate the thesis, then size the book with Equal-Risk / Inverse-Vol or Scale Current. Read the correlation matrix, keep Observables agent routines on the observables, and record every sizing or exit decision in the changelog.",
   },
 ];
 
@@ -42,7 +42,7 @@ const AGENTS: { name: string; where: string; job: string }[] = [
     job: "Screen peers with web search, snapshots, financials, pair stats, and driver formulas. Proposal cards wait for your approval.",
   },
   {
-    name: "Watchtower agent",
+    name: "Observables agent",
     where: "Thesis dossier and Routines",
     job: "Check observables. Price rules run in Python via yfinance. Qualitative checks use the research record.",
   },
@@ -143,9 +143,9 @@ export function HelpView({ onGoToLibrary, onGoToIngest, onGoToTheses, onGoToPort
         <div className="border border-line bg-surface p-4">
           <h3 className="text-base font-semibold tracking-tight">Observables</h3>
           <p className="mt-2 text-sm leading-6 text-muted">
-            Entry, Confirmation, and Invalidation are the exit rules on the dossier. Watchtower checks them on demand
-            and on scheduled routines. Price rules such as a close below a level for N sessions run in Python. A broken
-            invalidation raises an alert on Overview.
+            Entry, Confirmation, and Invalidation are the exit rules on the dossier. The Observables agent checks them
+            on demand and on scheduled routines. Price rules such as a close below a level for N sessions run in Python.
+            A broken invalidation raises an alert on Overview.
           </p>
           <p className="mt-3 text-sm leading-6 text-muted">
             Activate places a watching thesis on the book. Close requires a post-mortem note and moves the thesis to the
