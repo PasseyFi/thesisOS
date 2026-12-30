@@ -32,7 +32,7 @@ _BUILTIN_SPECS: list[dict[str, Any]] = [
     },
     {
         "name": "get_ticker_snapshot",
-        "description": "Live compact snapshot: last price, 6-month return, 52-week range, market cap, forward P/E, debt/equity.",
+        "description": "Live compact snapshot from daily closes: last price, 6-month return, and 52-week range.",
         "source": "builtin",
         "schema": {
             "type": "object",

@@ -21,9 +21,11 @@ from backend.models import (
     SizingMode,
     StressTestResult,
     Thesis,
+    ThesisCorrPair,
+    ThesisCorrelationMatrix,
     ThesisRiskRow,
 )
-from backend.tools.market_data import get_price_history
+from backend.tools.market_data import get_price_history, prefetch_price_histories
 
 TRADING_DAYS = 252
 LOOKBACK_RETURNS = 126
@@ -69,10 +71,13 @@ def load_return_frame(
     warnings: list[str] = []
     prices: dict[str, pd.Series] = {}
     last_prices: dict[str, Optional[float]] = {}
+    unique: list[str] = []
     for raw in tickers:
         ticker = raw.strip().upper()
-        if not ticker or ticker in prices:
-            continue
+        if ticker and ticker not in unique:
+            unique.append(ticker)
+    prefetch_price_histories(unique)
+    for ticker in unique:
         series, last_close, warning = _history_series(ticker)
         last_prices[ticker] = last_close
         if series.empty:
@@ -102,6 +107,7 @@ def load_benchmark_changes(
 ) -> tuple[pd.DataFrame, list[str]]:
     warnings: list[str] = []
     columns: dict[str, pd.Series] = {}
+    prefetch_price_histories(MACRO_BENCHMARKS)
     for ticker in MACRO_BENCHMARKS:
         series, _last, warning = _history_series(ticker)
         if series.empty:
@@ -177,6 +183,36 @@ def _thesis_status(thesis: Thesis) -> Literal["intact", "weakening", "broken"]:
     if any(item.status == "weakening" for item in thesis.observables):
         return "weakening"
     return "intact"
+
+
+def _last_checked(thesis: Thesis) -> Optional[str]:
+    stamps = [item.last_checked for item in thesis.observables if item.last_checked]
+    return max(stamps) if stamps else None
+
+
+def _thesis_pnl(rows: list[RiskPositionRow]) -> Optional[float]:
+    weighted = 0.0
+    capital = 0.0
+    for row in rows:
+        if row.pnl_pct is None or row.current_size_pct <= 0:
+            continue
+        weighted += row.pnl_pct * row.current_size_pct
+        capital += row.current_size_pct
+    if capital <= 0:
+        return None
+    return round(weighted / capital, 2)
+
+
+def _thesis_return_series(returns: pd.DataFrame, rows: list[RiskPositionRow]) -> pd.Series:
+    series: Optional[pd.Series] = None
+    for row in rows:
+        if row.ticker not in returns.columns:
+            continue
+        contrib = returns[row.ticker] * row.signed_weight
+        series = contrib if series is None else series.add(contrib, fill_value=0.0)
+    if series is None:
+        return pd.Series(dtype=float)
+    return series.dropna()
 
 
 def _ols_beta(portfolio: pd.Series, benchmark: pd.Series) -> Optional[float]:
@@ -306,6 +342,12 @@ def compute_portfolio_risk(
             max_single_pos_pct=max_single_pos_pct,
             warnings=["No tickers on the active book."],
         )
+
+    if returns is None or benchmark_changes is None:
+        needed = list(unique_tickers)
+        if benchmark_changes is None:
+            needed.extend(MACRO_BENCHMARKS)
+        prefetch_price_histories(needed)
 
     if returns is None:
         returns, fetched_prices, fetch_warnings = load_return_frame(unique_tickers)
@@ -446,6 +488,29 @@ def compute_portfolio_risk(
             )
         )
 
+    usable_positions = [row for row in positions if row.ticker in usable]
+    if usable_positions and pos_cov.size:
+        rec_weights = np.array(
+            [signed_weight(row.recommended_size_pct, row.side) for row in usable_positions],
+            dtype=float,
+        )
+        rec_shares = risk_shares(rec_weights, pos_cov)
+        rec_share_by_key = {
+            (row.thesis_slug, row.ticker): float(rec_shares[index]) * 100.0
+            for index, row in enumerate(usable_positions)
+        }
+        positions = [
+            row.model_copy(
+                update={
+                    "recommended_risk_share_pct": round(
+                        rec_share_by_key.get((row.thesis_slug, row.ticker), 0.0),
+                        4,
+                    )
+                }
+            )
+            for row in positions
+        ]
+
     thesis_rows: list[ThesisRiskRow] = []
     by_slug: dict[str, list[RiskPositionRow]] = {}
     for row in positions:
@@ -455,6 +520,8 @@ def compute_portfolio_risk(
         thesis = thesis_lookup[slug]
         capital = sum(item.current_size_pct for item in rows)
         risk_share = sum(item.risk_share_pct for item in rows)
+        rec_capital = sum(item.recommended_size_pct for item in rows)
+        rec_risk = sum(item.recommended_risk_share_pct for item in rows)
         thesis_tickers = [item.ticker for item in rows if item.ticker in returns.columns]
         if thesis_tickers and len(returns) > 1:
             t_weights = np.array(
@@ -473,6 +540,13 @@ def compute_portfolio_risk(
                 capital_weight_pct=round(capital, 4),
                 risk_share_pct=round(risk_share, 4),
                 thesis_vol_pct=round(thesis_vol, 4),
+                status=_thesis_status(thesis),
+                last_checked=_last_checked(thesis),
+                observables_total=len(thesis.observables),
+                observables_broken=sum(1 for item in thesis.observables if item.status == "broken"),
+                pnl_pct=_thesis_pnl(rows),
+                recommended_capital_weight_pct=round(rec_capital, 4),
+                recommended_risk_share_pct=round(rec_risk, 4),
             )
         )
 
@@ -482,13 +556,51 @@ def compute_portfolio_risk(
         values = [[round(float(corr.loc[a, b]), 4) for b in corr_tickers] for a in corr_tickers]
     else:
         values = []
+    ticker_slugs: dict[str, set[str]] = {}
+    for row in positions:
+        ticker_slugs.setdefault(row.ticker, set()).add(row.thesis_slug)
     high_corr: list[HighCorrPair] = []
     for i, left in enumerate(corr_tickers):
         for j in range(i + 1, len(corr_tickers)):
             right = corr_tickers[j]
             value = values[i][j]
-            if abs(value) >= 0.70:
+            same_thesis = bool(ticker_slugs.get(left, set()) & ticker_slugs.get(right, set()))
+            if abs(value) >= 0.70 and not same_thesis:
                 high_corr.append(HighCorrPair(ticker_a=left, ticker_b=right, correlation=value))
+
+    thesis_series: dict[str, pd.Series] = {}
+    for slug, rows in by_slug.items():
+        series = _thesis_return_series(returns, rows)
+        if not series.empty:
+            thesis_series[slug] = series
+    thesis_slugs = [row.thesis_slug for row in thesis_rows if row.thesis_slug in thesis_series]
+    thesis_titles = [thesis_lookup[slug].title for slug in thesis_slugs]
+    thesis_values: list[list[float]] = []
+    thesis_pairs: list[ThesisCorrPair] = []
+    if len(thesis_slugs) > 1:
+        thesis_frame = pd.DataFrame({slug: thesis_series[slug] for slug in thesis_slugs}).dropna(how="any")
+        if len(thesis_frame) > 1:
+            thesis_corr = thesis_frame.corr().fillna(0.0)
+            thesis_values = [
+                [round(float(thesis_corr.loc[left, right]), 4) for right in thesis_slugs]
+                for left in thesis_slugs
+            ]
+            for i, left in enumerate(thesis_slugs):
+                for j in range(i + 1, len(thesis_slugs)):
+                    right = thesis_slugs[j]
+                    value = thesis_values[i][j]
+                    if abs(value) >= 0.40:
+                        thesis_pairs.append(
+                            ThesisCorrPair(
+                                slug_a=left,
+                                slug_b=right,
+                                title_a=thesis_lookup[left].title,
+                                title_b=thesis_lookup[right].title,
+                                correlation=value,
+                            )
+                        )
+    elif len(thesis_slugs) == 1:
+        thesis_values = [[1.0]]
 
     port_returns = _portfolio_return_series(returns, ticker_weights)
     stress: list[StressTestResult] = []
@@ -531,6 +643,12 @@ def compute_portfolio_risk(
         theses=thesis_rows,
         correlation_matrix=CorrelationMatrix(tickers=corr_tickers, values=values),
         high_corr_pairs=high_corr,
+        thesis_correlation_matrix=ThesisCorrelationMatrix(
+            slugs=thesis_slugs,
+            titles=thesis_titles,
+            values=thesis_values,
+        ),
+        thesis_corr_pairs=thesis_pairs,
         stress_tests=stress,
         warnings=warnings,
     )

@@ -1,11 +1,10 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { CHART_COLORS, ChartTooltip } from "./ChartTooltip";
 
 export interface PieSlice {
   name: string;
   value: number;
 }
-
-const SLICE_COLORS = ["#171717", "#15803d", "#b45309", "#525252", "#0f766e", "#1d4ed8", "#7f1d1d", "#3f3f46"];
 
 interface AllocationPieProps {
   slices: PieSlice[];
@@ -19,25 +18,44 @@ export function AllocationPie({ slices, emptyLabel }: AllocationPieProps) {
   }
 
   return (
-    <div className="h-56 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <Pie data={data} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78} paddingAngle={2}>
-            {data.map((slice, index) => (
-              <Cell key={slice.name} fill={SLICE_COLORS[index % SLICE_COLORS.length]} />
-            ))}
-          </Pie>
-          <Tooltip
-            formatter={(value) => [`${Number(value).toFixed(1)}%`, "Allocation"]}
-            contentStyle={{
-              border: "1px solid var(--color-line)",
-              background: "var(--color-surface)",
-              color: "var(--color-ink)",
-              fontSize: 12,
-            }}
-          />
-        </PieChart>
-      </ResponsiveContainer>
+    <div>
+      <div className="h-52 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={data}
+              dataKey="value"
+              nameKey="name"
+              innerRadius={52}
+              outerRadius={78}
+              paddingAngle={2}
+              stroke="var(--color-surface)"
+              strokeWidth={2}
+            >
+              {data.map((slice, index) => (
+                <Cell key={slice.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+              ))}
+            </Pie>
+            <Tooltip
+              content={
+                <ChartTooltip valueFormatter={(value) => `${Number(value).toFixed(1)}%`} />
+              }
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="mt-2 flex flex-wrap justify-center gap-3">
+        {data.map((slice, index) => (
+          <p key={slice.name} className="flex items-center gap-1.5 text-xs text-muted">
+            <span
+              className="h-2 w-2 rounded-[2px]"
+              style={{ background: CHART_COLORS[index % CHART_COLORS.length] }}
+            />
+            {slice.name}
+            <span className="mono text-ink">{slice.value.toFixed(1)}%</span>
+          </p>
+        ))}
+      </div>
     </div>
   );
 }

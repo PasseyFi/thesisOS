@@ -1,7 +1,7 @@
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -9,6 +9,8 @@ import {
   YAxis,
 } from "recharts";
 import type { MarketHistory } from "../types";
+import { AlertBanner } from "./AlertBanner";
+import { ChartTooltip, chartTick } from "./ChartTooltip";
 
 interface ThesisChartProps {
   history: MarketHistory | null;
@@ -40,54 +42,68 @@ export function ThesisChart({
   const domainMax = Math.ceil(maxClose + pad);
 
   return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="serif text-xl">
-          <span className="mono">{history.ticker}</span> · 12-month close
-        </h3>
-        <p className="mono text-xs text-muted">
-          Last {history.last_close?.toFixed(2) ?? "—"} · {history.as_of ?? "—"} · {history.source}
-        </p>
+    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="flex flex-wrap items-start justify-between gap-2 px-4 py-4">
+        <div>
+          <h3 className="text-base font-semibold tracking-tight">
+            <span className="mono">{history.ticker}</span> · 12-month close
+          </h3>
+          <p className="mt-1 text-sm text-muted">
+            Last {history.last_close?.toFixed(2) ?? "—"} · {history.as_of ?? "—"} · {history.source}
+          </p>
+        </div>
       </div>
-      {history.error ? <p className="mb-2 text-xs text-amber">{history.error}</p> : null}
-      <div className="h-64 w-full rounded-xl bg-paper px-2 py-2 ring-1 ring-ink/10">
+      {history.error ? (
+        <div className="px-4 pb-3">
+          <AlertBanner tone="warning">{history.error}</AlertBanner>
+        </div>
+      ) : null}
+      <div className="h-64 w-full px-2 pb-3">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={history.bars} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke="var(--color-line)" vertical={false} />
-            <XAxis dataKey="date" tick={{ fontSize: 11, fontFamily: "Geist Mono" }} minTickGap={28} />
+          <AreaChart data={history.bars} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+            <defs>
+              <linearGradient id="thesis-close-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.28} />
+                <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid stroke="var(--color-line)" strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="date" tick={chartTick} tickLine={false} axisLine={false} minTickGap={28} />
             <YAxis
               domain={[domainMin, domainMax]}
-              tick={{ fontSize: 11, fontFamily: "Geist Mono" }}
+              tick={chartTick}
+              tickLine={false}
+              axisLine={false}
               tickFormatter={(value: number) => value.toFixed(0)}
               width={48}
             />
-            <Tooltip
-              contentStyle={{
-                background: "var(--color-surface)",
-                border: "1px solid var(--color-line)",
-                color: "var(--color-ink)",
-                fontFamily: "Geist Mono",
-                fontSize: 12,
-              }}
+            <Tooltip content={<ChartTooltip />} />
+            <Area
+              type="monotone"
+              dataKey="close"
+              name="Close"
+              stroke="var(--chart-2)"
+              fill="url(#thesis-close-fill)"
+              strokeWidth={2}
+              dot={false}
             />
-            <Line type="monotone" dataKey="close" stroke="var(--color-slate)" dot={false} strokeWidth={1.6} />
             {entryPrice !== null ? (
               <ReferenceLine
                 y={entryPrice}
-                stroke="#1D6A46"
+                stroke="var(--color-forest)"
                 strokeDasharray="4 4"
-                label={{ value: "Entry", fill: "#1D6A46", fontSize: 11 }}
+                label={{ value: "Entry", fill: "var(--color-forest)", fontSize: 11 }}
               />
             ) : null}
             {invalidationPrice !== null ? (
               <ReferenceLine
                 y={invalidationPrice}
-                stroke="#B3261E"
+                stroke="var(--color-crimson)"
                 strokeDasharray="4 4"
-                label={{ value: "Invalidation", fill: "#B3261E", fontSize: 11 }}
+                label={{ value: "Invalidation", fill: "var(--color-crimson)", fontSize: 11 }}
               />
             ) : null}
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
     </div>

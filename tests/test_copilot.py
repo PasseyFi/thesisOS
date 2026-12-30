@@ -42,12 +42,17 @@ def test_get_financials_missing_fields_stay_none(monkeypatch) -> None:
     class FakeYF:
         @staticmethod
         def Ticker(_symbol: str) -> _FakeTicker:
-            return _FakeTicker({"marketCap": 1_500_000_000, "totalDebt": 200.0})
+            handle = _FakeTicker()
+            handle.balance_sheet = pd.DataFrame(
+                {"2025-12-31": [200.0]},
+                index=["Total Debt"],
+            )
+            return handle
 
     monkeypatch.setattr("yfinance.Ticker", FakeYF.Ticker)
     result = get_financials("CRWV")
     assert result.ticker == "CRWV"
-    assert result.market_cap == 1_500_000_000
+    assert result.market_cap is None
     assert result.total_debt == 200.0
     assert result.total_cash is None
     assert result.net_debt == 200.0

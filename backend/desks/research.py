@@ -24,7 +24,12 @@ from backend.models import (
     ThesisChartSpec,
     ThesisCharts,
 )
-from backend.tools.market_data import build_thesis_charts, fallback_chart_spec, parse_chart_formula
+from backend.tools.market_data import (
+    build_thesis_charts,
+    fallback_chart_spec,
+    parse_chart_formula,
+    prefetch_price_histories,
+)
 from backend.tools.registry import get_registry
 
 _LONG_DURATION = {"TLT", "TLH", "TMF", "EDV", "VGLT", "SPTL", "TBT"}
@@ -91,6 +96,7 @@ def _gather_context(thesis: Thesis) -> dict:
 
     snapshots = []
     pair_stats = []
+    prefetch_price_histories([*tickers, "SPY"])
     for ticker in tickers:
         try:
             snapshots.append(registry.call_tool("get_ticker_snapshot", {"ticker": ticker}))

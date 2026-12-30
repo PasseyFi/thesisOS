@@ -16,10 +16,13 @@ function labelFor(category: CategoryExposure["category"]): string {
 
 export function CategoryBreakdown({ exposures, embedded = false }: CategoryBreakdownProps) {
   return (
-    <section className={embedded ? "border border-line bg-surface p-4" : "mt-4 rounded-xl bg-surface px-4 py-4 ring-1 ring-ink/10"}>
+    <section className={embedded ? "rounded-xl border border-line bg-surface p-4" : "mt-4 rounded-xl bg-surface px-4 py-4 ring-1 ring-ink/10"}>
       <div className="mb-3">
         {embedded ? null : <p className="text-xs uppercase tracking-[0.16em] text-muted">Active book</p>}
-        <h2 className={embedded ? "text-lg" : "text-2xl font-semibold tracking-tight"}>Category breakdown</h2>
+        <h2 className={embedded ? "text-base font-semibold tracking-tight" : "text-2xl font-semibold tracking-tight"}>
+          Category breakdown
+        </h2>
+        <p className="mt-1 text-sm text-muted">Gross allocation by asset category in the open book.</p>
       </div>
       {exposures.length === 0 ? (
         <p className="text-sm text-muted">No sized category exposure in the open book.</p>

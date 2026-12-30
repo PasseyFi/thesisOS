@@ -119,7 +119,16 @@ export function PublicPortfolioView({ handle, onForked, dark = false, onToggleTh
                 <p className="mt-2 text-sm text-muted">
                   Target {page.risk.target_vol_pct.toFixed(1)}% · Achievable {page.risk.achievable_vol_pct.toFixed(2)}%
                 </p>
-                {page.risk.high_corr_pairs.length > 0 ? (
+                {(page.risk.thesis_corr_pairs ?? []).length > 0 ? (
+                  <ul className="mt-3 space-y-1 text-sm">
+                    {(page.risk.thesis_corr_pairs ?? []).slice(0, 6).map((pair) => (
+                      <li key={`${pair.slug_a}-${pair.slug_b}`}>
+                        {pair.title_a} / {pair.title_b}{" "}
+                        <span className="mono">{pair.correlation.toFixed(2)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : page.risk.high_corr_pairs.length > 0 ? (
                   <ul className="mt-3 space-y-1 text-sm">
                     {page.risk.high_corr_pairs.slice(0, 6).map((pair) => (
                       <li key={`${pair.ticker_a}-${pair.ticker_b}`} className="mono">
@@ -128,7 +137,7 @@ export function PublicPortfolioView({ handle, onForked, dark = false, onToggleTh
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-3 text-sm text-muted">No high-correlation pairs in the current window.</p>
+                  <p className="mt-3 text-sm text-muted">No cross-thesis correlation in the current window.</p>
                 )}
               </section>
             ) : null}

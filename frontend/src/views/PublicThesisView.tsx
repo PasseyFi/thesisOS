@@ -158,9 +158,7 @@ export function PublicThesisView({
                 <h3 className="mt-4 text-sm font-medium">Thesis invalidation</h3>
                 <p className="mt-2 text-sm leading-6">{thesis.contrarian_view}</p>
               </section>
-              <section className="border border-line bg-surface p-5">
-                <ThesisSupportChart charts={dossier.charts} loading={false} />
-              </section>
+              <ThesisSupportChart charts={dossier.charts} loading={false} />
             </div>
 
             <section className="border border-line bg-surface p-5">
@@ -205,10 +203,9 @@ export function PublicThesisView({
                   ))}
                 </tbody>
               </table>
-              <div className="mt-4">
-                <LegsChart charts={dossier.charts} loading={false} />
-              </div>
             </section>
+
+            <LegsChart charts={dossier.charts} loading={false} />
 
             <section className="border border-line bg-surface p-5">
               <h2 className="serif text-2xl">Observables</h2>

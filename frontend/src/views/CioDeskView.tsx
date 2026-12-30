@@ -1,4 +1,4 @@
-import { Check, Pencil, Share2, Trash2, X } from "lucide-react";
+import { Check, Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   buildIcCase,
@@ -24,7 +24,7 @@ import { LegsChart, ThesisSupportChart } from "../components/VisualBrief";
 import { requireHostedSignIn } from "../session";
 import { ASSET_CATEGORIES, inferAssetCategory } from "../category";
 import { DEFAULT_BOOK_NAV, formatShares, formatTargetSize, targetShares } from "../size";
-import { btnDanger, btnOutline, btnPrimary, btnSm, field, textarea } from "../ui";
+import { btnOutline, btnSm, field, textarea } from "../ui";
 import type {
   AssetCategory,
   ChangelogEntry,
@@ -38,7 +38,6 @@ import type {
   ThesisCharts,
 } from "../types";
 
-type Filter = "active" | "watching";
 type DossierTab = "sources" | "changelog";
 
 function needsReview(thesis: Thesis): boolean {
@@ -51,13 +50,62 @@ function isOpen(thesis: Thesis): boolean {
   return thesis.status === "active" || thesis.status === "watching" || thesis.status === "candidate";
 }
 
+function isWatching(thesis: Thesis): boolean {
+  return thesis.status === "watching" || thesis.status === "candidate";
+}
+
+function ThesisSidebarGroup({
+  title,
+  theses,
+  selectedSlug,
+  onSelect,
+}: {
+  title: string;
+  theses: Thesis[];
+  selectedSlug: string | null;
+  onSelect: (slug: string) => void;
+}) {
+  return (
+    <div>
+      <p className="px-3 pb-1 text-xs uppercase tracking-wide text-muted">{title}</p>
+      {theses.length === 0 ? (
+        <p className="px-3 py-2 text-sm text-muted">None</p>
+      ) : (
+        <ul className="space-y-0.5">
+          {theses.map((thesis) => {
+            const selected = thesis.slug === selectedSlug;
+            return (
+              <li key={thesis.slug}>
+                <button
+                  type="button"
+                  className={`w-full rounded-lg px-3 py-2 text-left ${
+                    selected ? "bg-hover text-ink" : "text-ink hover:bg-hover"
+                  }`}
+                  onClick={() => onSelect(thesis.slug)}
+                >
+                  <p className="text-sm font-medium leading-5">{thesis.title}</p>
+                  <p className="mt-0.5 text-xs text-muted">{thesis.market}</p>
+                  {needsReview(thesis) ? (
+                    <p className="mt-1 inline-flex rounded-md border border-amber/40 bg-amber/15 px-1.5 py-0.5 text-[11px] text-amber">
+                      Needs review
+                    </p>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 interface CioDeskViewProps {
   canMutate?: boolean;
   focusSlug?: string | null;
   onSelectSlug?: (slug: string) => void;
   onBack?: () => void;
   onAddThesis?: () => void;
-  onOpenCopilot?: () => void;
 }
 
 export function CioDeskView({
@@ -66,11 +114,9 @@ export function CioDeskView({
   onSelectSlug,
   onBack,
   onAddThesis,
-  onOpenCopilot,
 }: CioDeskViewProps) {
   const [theses, setTheses] = useState<Thesis[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("active");
   const [changelog, setChangelog] = useState<ChangelogEntry[]>([]);
   const [tab, setTab] = useState<DossierTab>("sources");
   const [busy, setBusy] = useState(false);
@@ -79,7 +125,6 @@ export function CioDeskView({
   const [closeNote, setCloseNote] = useState("");
   const [closeStatus, setCloseStatus] = useState<CloseStatus>("closed");
   const [deleteSlug, setDeleteSlug] = useState<string | null>(null);
-  const [listCloseSlug, setListCloseSlug] = useState<string | null>(null);
   const [execution, setExecution] = useState<ExecutionMeta | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
@@ -109,25 +154,21 @@ export function CioDeskView({
 
   const selected = theses.find((thesis) => thesis.slug === selectedSlug) ?? null;
 
-  const visible = useMemo(() => {
-    return theses.filter((thesis) => {
-      if (!isOpen(thesis)) return false;
-      if (filter === "active") return thesis.status === "active";
-      return thesis.status === "watching" || thesis.status === "candidate";
-    });
-  }, [theses, filter]);
-
-  useEffect(() => {
-    if (!focusSlug) return;
-    const focused = theses.find((thesis) => thesis.slug === focusSlug);
-    if (!focused) return;
-    if (focused.status === "watching" || focused.status === "candidate") setFilter("watching");
-    else if (focused.status === "active") setFilter("active");
-  }, [focusSlug, theses]);
+  const activeTheses = useMemo(
+    () => theses.filter((thesis) => thesis.status === "active"),
+    [theses],
+  );
+  const watchingTheses = useMemo(() => theses.filter(isWatching), [theses]);
 
   useEffect(() => {
     setSelectedSlug(focusSlug);
   }, [focusSlug]);
+
+  useEffect(() => {
+    if (!bookLoaded || focusSlug) return;
+    const first = activeTheses[0] ?? watchingTheses[0];
+    if (first) onSelectSlug?.(first.slug);
+  }, [activeTheses, bookLoaded, focusSlug, onSelectSlug, watchingTheses]);
 
   async function refreshBook(preferSlug?: string) {
     const nextTheses = await getTheses();
@@ -363,7 +404,6 @@ export function CioDeskView({
     try {
       await closeThesis(target, { close_note: closeNote.trim(), status: closeStatus });
       setCloseOpen(false);
-      setListCloseSlug(null);
       setCloseNote("");
       await refreshBook(target);
       if (focusSlug === target) onBack?.();
@@ -390,200 +430,51 @@ export function CioDeskView({
     }
   }
 
-  if (!focusSlug) {
-    return (
-      <div className="px-6 py-6">
-        {error ? <p className="mb-3 text-sm text-crimson">{error}</p> : null}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-2xl font-semibold tracking-tight">Theses</h2>
-            <p className="mt-1 text-sm text-muted">Open a thesis to work the dossier. Share opens the HTML memo.</p>
-          </div>
-          {onAddThesis ? (
-            <button type="button" className={btnPrimary} onClick={onAddThesis}>
-              Add new thesis
-            </button>
-          ) : null}
-        </div>
-        <div className="mt-5 inline-flex rounded-lg bg-hover p-1">
-          {(
-            [
-              ["active", "Active"],
-              ["watching", "Watching"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={`h-8 rounded-md px-3 text-sm ${filter === value ? "bg-surface text-ink shadow-xs" : "text-muted"}`}
-              onClick={() => setFilter(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="mt-5 space-y-3">
-          {!bookLoaded ? <p className="text-sm text-muted">Loading theses…</p> : null}
-          {bookLoaded && visible.length === 0 ? (
-            <p className="text-sm text-muted">
-              {theses.filter(isOpen).length === 0 ? "No thesis is running." : "No theses in this filter."}
-            </p>
-          ) : null}
-          {visible.map((thesis) => (
-            <article key={thesis.slug} className="rounded-xl border border-line bg-surface p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.16em] text-muted">{thesis.market}</p>
-                  <button
-                    type="button"
-                    className="mt-1 text-left text-lg font-semibold tracking-tight hover:underline"
-                    onClick={() => onSelectSlug?.(thesis.slug)}
-                  >
-                    {thesis.title}
-                  </button>
-                  <p className="mt-1 text-xs text-muted">
-                    {thesis.status} · visibility: {thesis.visibility}
-                  </p>
-                  {needsReview(thesis) ? <p className="mt-1 text-xs text-amber">Needs review</p> : null}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className={btnOutline} onClick={() => onSelectSlug?.(thesis.slug)}>
-                    Open
-                  </button>
-                  <button
-                    type="button"
-                    className={btnOutline}
-                    onClick={() => window.open(exportDossierUrl(thesis.slug), "_blank", "noopener,noreferrer")}
-                  >
-                    <Share2 size={14} aria-hidden="true" />
-                    Share
-                  </button>
-                  {thesis.status === "watching" || thesis.status === "candidate" ? (
-                    <>
-                      <button
-                        type="button"
-                        className={btnPrimary}
-                        disabled={busy || !canMutate}
-                        onClick={() => {
-                          if (!requireHostedSignIn()) return;
-                          setBusy(true);
-                          void patchThesis(thesis.slug, { status: "active" })
-                            .then(() => refreshBook())
-                            .catch((err: unknown) => {
-                              setError(err instanceof Error ? err.message : "Could not move thesis to active");
-                            })
-                            .finally(() => setBusy(false));
-                        }}
-                      >
-                        Activate
-                      </button>
-                      <button
-                        type="button"
-                        className={`${btnDanger} px-2.5`}
-                        aria-label={`Delete ${thesis.title}`}
-                        title="Delete"
-                        disabled={busy || !canMutate}
-                        onClick={() => {
-                          if (!requireHostedSignIn()) return;
-                          setDeleteSlug(thesis.slug);
-                          setListCloseSlug(null);
-                        }}
-                      >
-                        <Trash2 size={16} aria-hidden="true" />
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className={btnDanger}
-                      disabled={busy || !canMutate}
-                      onClick={() => {
-                        if (!requireHostedSignIn()) return;
-                        setListCloseSlug(thesis.slug);
-                        setDeleteSlug(null);
-                        setCloseNote("");
-                        setCloseStatus(
-                          thesis.observables.some(
-                            (item) => item.kind === "invalidation" && item.status === "broken",
-                          )
-                            ? "invalidated"
-                            : "closed",
-                        );
-                      }}
-                    >
-                      Close
-                    </button>
-                  )}
-                </div>
-              </div>
-              <p className="mt-3 text-sm text-muted">{thesis.core_thesis}</p>
-            </article>
-          ))}
-        </div>
-        {deleteSlug ? (
-          <ConfirmDialog
-            title="Delete thesis"
-            confirmLabel="Confirm delete"
-            busy={busy}
-            onConfirm={() => {
-              void confirmDelete(deleteSlug);
-            }}
-            onCancel={() => setDeleteSlug(null)}
-          >
-            <p className="mt-2 text-sm text-muted">
-              This watching thesis has not been run. Delete removes the dossier instead of moving it to Closed.
-            </p>
-          </ConfirmDialog>
-        ) : null}
-        {listCloseSlug ? (
-          <ConfirmDialog
-            title="Close thesis"
-            confirmLabel="Confirm close"
-            busy={busy}
-            onConfirm={() => {
-              void confirmClose(listCloseSlug);
-            }}
-            onCancel={() => setListCloseSlug(null)}
-          >
-            <label className="mt-3 block text-sm">
-              Exit status
-              <select
-                className={`mt-1 ${field}`}
-                value={closeStatus}
-                onChange={(event) => setCloseStatus(event.target.value as CloseStatus)}
-              >
-                <option value="closed">closed</option>
-                <option value="invalidated">invalidated</option>
-                <option value="validated">validated</option>
-              </select>
-            </label>
-            <label className="mt-3 block text-sm">
-              Post-mortem note
-              <textarea
-                className={`mt-1 h-24 ${textarea}`}
-                value={closeNote}
-                onChange={(event) => setCloseNote(event.target.value)}
-              />
-            </label>
-          </ConfirmDialog>
-        ) : null}
-      </div>
-    );
-  }
-
   return (
-    <div>
+    <div className="flex h-full min-h-0 flex-col md:flex-row">
+      <aside className="flex max-h-[40vh] w-full shrink-0 flex-col overflow-auto border-b border-line md:max-h-none md:w-64 md:border-r md:border-b-0">
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <h2 className="text-sm font-semibold tracking-tight">Theses</h2>
+          {onAddThesis ? (
+            <button type="button" className={`${btnOutline} h-8 px-2.5 text-xs`} onClick={onAddThesis}>
+              Add
+            </button>
+          ) : null}
+        </div>
+        <div className="flex-1 space-y-3 px-2 pb-3">
+          {!bookLoaded ? <p className="px-3 text-sm text-muted">Loading theses…</p> : null}
+          {bookLoaded ? (
+            <>
+              <ThesisSidebarGroup
+                title="Active"
+                theses={activeTheses}
+                selectedSlug={selectedSlug}
+                onSelect={(slug) => onSelectSlug?.(slug)}
+              />
+              <div className="mx-3 border-t border-line" />
+              <ThesisSidebarGroup
+                title="Watching"
+                theses={watchingTheses}
+                selectedSlug={selectedSlug}
+                onSelect={(slug) => onSelectSlug?.(slug)}
+              />
+            </>
+          ) : null}
+        </div>
+      </aside>
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
       {error ? <p className="border-b border-crimson px-6 py-2 text-sm text-crimson">{error}</p> : null}
       <div className="px-6 py-5">
           {!selected ? (
             <p className="text-sm text-muted">
-              {!bookLoaded ? "Loading thesis…" : "This thesis is not on the open book."}
+              {!bookLoaded
+                ? "Loading thesis…"
+                : activeTheses.length + watchingTheses.length === 0
+                  ? "No thesis is running."
+                  : "This thesis is not on the open book."}
             </p>
           ) : (
             <div className="space-y-6">
-              <button type="button" className={btnOutline} onClick={() => onBack?.()}>
-                Back to list
-              </button>
               <header className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-xs uppercase tracking-[0.16em] text-muted">{selected.market}</p>
@@ -699,15 +590,14 @@ export function CioDeskView({
                   onActivate={() => {
                     void savePatch({ status: "active" });
                   }}
-                  onInterrogate={() => {
+                  onCheckObservables={() => {
                     if (!requireHostedSignIn()) return;
-                    onOpenCopilot?.();
+                    void runDesk(() => runWatchtower(selected.slug));
                   }}
                   onBuildIcCase={() => {
                     void runBuildIcCase();
                   }}
                   onRiskCheck={() => runDesk(() => runRiskCheck(selected.slug))}
-                  onWatchtower={() => runDesk(() => runWatchtower(selected.slug))}
                   onToggleVisibility={() => {
                     void savePatch({
                       visibility: selected.visibility === "public" ? "private" : "public",
@@ -783,7 +673,7 @@ export function CioDeskView({
                 </ConfirmDialog>
               ) : null}
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 xl:grid-cols-2">
                 <div className="border border-line bg-surface p-4">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-base font-semibold tracking-tight">Core thesis</h3>
@@ -895,9 +785,7 @@ export function CioDeskView({
                     ) : null}
                   </div>
                 </div>
-                <div className="border border-line bg-surface p-4">
-                  <ThesisSupportChart charts={charts} loading={chartsLoading} />
-                </div>
+                <ThesisSupportChart charts={charts} loading={chartsLoading} />
               </div>
 
               <div className="border border-line bg-surface p-4">
@@ -932,7 +820,8 @@ export function CioDeskView({
                   </>
                 ) : null}
                 <h4 className="mt-4 text-sm font-medium">Portfolio expression</h4>
-                <table className="mt-2 w-full border border-line text-sm">
+                <div className="mt-2 overflow-x-auto">
+                <table className="w-full min-w-[40rem] border border-line text-sm">
                   <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
                     <tr>
                       <th className="px-3 py-2">Ticker</th>
@@ -1113,6 +1002,7 @@ export function CioDeskView({
                     ))}
                   </tbody>
                 </table>
+                </div>
                 {editingTickers ? (
                   <div className="mt-3 border border-line bg-surface p-3">
                     <form
@@ -1192,16 +1082,17 @@ export function CioDeskView({
                     </div>
                   </div>
                 ) : null}
-                <div className="mt-4 grid gap-4 md:grid-cols-2">
-                  <LegsChart charts={charts} loading={chartsLoading} />
-                  <div>
-                    <h4 className="text-sm font-medium">Book impact</h4>
-                    {selected.risk_pm_notes ? (
-                      <p className="mt-2 border border-line bg-paper px-3 py-2 text-sm">{selected.risk_pm_notes}</p>
-                    ) : (
-                      <p className="mt-2 text-sm text-muted">Run Risk/PM Check with the risk/pm agent to write the overlap callout.</p>
-                    )}
-                  </div>
+              </div>
+
+              <div className="grid gap-4 xl:grid-cols-2">
+                <LegsChart charts={charts} loading={chartsLoading} />
+                <div className="rounded-xl border border-line bg-surface p-4">
+                  <h4 className="text-base font-semibold tracking-tight">Book impact</h4>
+                  {selected.risk_pm_notes ? (
+                    <p className="mt-2 text-sm leading-6">{selected.risk_pm_notes}</p>
+                  ) : (
+                    <p className="mt-2 text-sm text-muted">Run Risk/PM Check with the risk/pm agent to write the overlap callout.</p>
+                  )}
                 </div>
               </div>
 
@@ -1386,6 +1277,7 @@ export function CioDeskView({
               </div>
             </div>
           )}
+      </div>
       </div>
     </div>
   );

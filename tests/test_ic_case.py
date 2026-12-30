@@ -323,6 +323,7 @@ def test_thesis_charts_rebase_legs_and_macro_context(isolated_data: Path, monkey
 
     monkeypatch.setattr("backend.tools.market_data.get_price_history", fake_history)
     monkeypatch.setattr("backend.tools.market_data.get_ticker_snapshot", fake_snapshot)
+    monkeypatch.setattr("backend.tools.market_data.prefetch_price_histories", lambda *args, **kwargs: {})
 
     thesis = load_thesis("tactical-long-us-treasuries-on-turbulence-bull-flattening")
     charts = build_thesis_charts(thesis)
@@ -383,6 +384,7 @@ def test_thesis_charts_honor_llm_formula(isolated_data: Path, monkeypatch) -> No
 
     monkeypatch.setattr("backend.tools.market_data.get_price_history", fake_history)
     monkeypatch.setattr("backend.tools.market_data.get_ticker_snapshot", fake_snapshot)
+    monkeypatch.setattr("backend.tools.market_data.prefetch_price_histories", lambda *args, **kwargs: {})
 
     thesis = load_thesis("tactical-long-us-treasuries-on-turbulence-bull-flattening")
     thesis = thesis.model_copy(

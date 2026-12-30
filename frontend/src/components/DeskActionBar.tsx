@@ -13,9 +13,8 @@ interface DeskActionBarProps {
   buildStep: string | null;
   onBuildIcCase: () => void;
   onActivate: () => void;
-  onInterrogate: () => void;
+  onCheckObservables: () => void;
   onRiskCheck: () => void;
-  onWatchtower: () => void;
   onToggleVisibility: () => void;
   onExport: () => void;
   onClose: () => void;
@@ -32,9 +31,8 @@ export function DeskActionBar({
   buildStep,
   onBuildIcCase,
   onActivate,
-  onInterrogate,
+  onCheckObservables,
   onRiskCheck,
-  onWatchtower,
   onToggleVisibility,
   onExport,
   onClose,
@@ -80,9 +78,14 @@ export function DeskActionBar({
             Activate
           </button>
         ) : null}
-        <button type="button" className={btnOutline} disabled={locked} onClick={onInterrogate}>
-          Interrogate
-        </button>
+        <AgentCallButton
+          hint="Use the Watchtower agent to check observables."
+          className={btnOutline}
+          disabled={locked}
+          onClick={onCheckObservables}
+        >
+          Check observables
+        </AgentCallButton>
         <AgentCallButton
           hint="Use the Research agent to write the case."
           className={needsBuild && !watching ? btnPrimary : btnOutline}
@@ -92,24 +95,14 @@ export function DeskActionBar({
           {buildLabel}
         </AgentCallButton>
         {needsBuild ? null : (
-          <>
-            <AgentCallButton
-              hint="Use the Risk/PM agent to check the book."
-              className={btnOutline}
-              disabled={locked}
-              onClick={onRiskCheck}
-            >
-              Risk/PM Check
-            </AgentCallButton>
-            <AgentCallButton
-              hint="Use the Watchtower agent to check observables."
-              className={btnOutline}
-              disabled={locked}
-              onClick={onWatchtower}
-            >
-              Run Watchtower
-            </AgentCallButton>
-          </>
+          <AgentCallButton
+            hint="Use the Risk/PM agent to check the book."
+            className={btnOutline}
+            disabled={locked}
+            onClick={onRiskCheck}
+          >
+            Risk/PM Check
+          </AgentCallButton>
         )}
         {watching ? null : (
           <button type="button" className={btnDanger} disabled={locked} onClick={onClose}>

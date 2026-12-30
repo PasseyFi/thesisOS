@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { KeyRound, User } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { getSettings, patchMe, saveSettings, testSettings } from "../api";
 import { getStoredRecord, updateAccountEmail, updateAccountPassword } from "../auth";
+import { AlertBanner } from "../components/AlertBanner";
 import type { LLMProvider, McpServerConfig, MeResponse, SearchProvider, SettingsPublic } from "../types";
-import { btnDanger, btnOutline, btnSm, field } from "../ui";
+import { btnDanger, btnOutline, btnPrimary, btnSm, field, pageLead, pageTitle } from "../ui";
 
 const PROVIDERS: { id: LLMProvider; label: string }[] = [
   { id: "openrouter", label: "OpenRouter" },
@@ -34,6 +36,85 @@ interface SettingsViewProps {
   onSaved: (settings: SettingsPublic) => void;
   me?: MeResponse | null;
   onProfileSaved?: () => void;
+}
+
+function SettingsCard({
+  title,
+  description,
+  children,
+  footer,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="px-5 py-4">
+        <h3 className="text-base font-semibold tracking-tight">{title}</h3>
+        <p className="mt-1 text-sm text-muted">{description}</p>
+      </div>
+      <div className="border-t border-line">{children}</div>
+      {footer}
+    </section>
+  );
+}
+
+function SettingsRow({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-3 border-t border-line px-5 py-4 first:border-t-0 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] md:items-start">
+      <div>
+        <p className="text-sm font-medium">{label}</p>
+        <p className="mt-1 text-sm text-muted">{hint}</p>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+function SettingsFooter({ hint, children }: { hint: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-hover/40 px-5 py-3">
+      <p className="text-sm text-muted">{hint}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}
+
+function Switch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      className={`relative h-5 w-9 rounded-full transition-colors ${checked ? "bg-slate" : "bg-line"}`}
+      onClick={() => onChange(!checked)}
+    >
+      <span
+        className={`absolute top-0.5 h-4 w-4 rounded-full bg-surface shadow-xs transition-[left] ${
+          checked ? "left-4" : "left-0.5"
+        }`}
+      />
+    </button>
+  );
 }
 
 export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsViewProps) {
@@ -215,388 +296,408 @@ export function SettingsView({ onSaved, me = null, onProfileSaved }: SettingsVie
   }
 
   return (
-    <div className="flex min-h-full">
-      <nav className="w-52 shrink-0 border-r border-line px-3 py-4" aria-label="Settings sections">
-        <p className="px-2 pb-2 text-[11px] font-medium text-muted">Settings</p>
+    <div className="px-6 py-6">
+      <h2 className={pageTitle}>Settings</h2>
+      <p className={pageLead}>Manage your profile, sharing, and model connection.</p>
+
+      <nav className="mt-5 flex flex-wrap gap-1 border-b border-line" aria-label="Settings sections">
         <button
           type="button"
-          className={`flex h-8 w-full items-center rounded-md px-2 text-left text-[13px] ${
-            section === "profile" ? "bg-hover font-medium text-ink" : "text-muted hover:bg-hover"
+          className={`inline-flex h-9 items-center gap-2 border-b-2 px-3 text-sm ${
+            section === "profile"
+              ? "border-ink font-medium text-ink"
+              : "border-transparent text-muted hover:text-ink"
           }`}
           onClick={() => setSection("profile")}
         >
-          Profile & sharing
+          <User size={14} />
+          Profile
         </button>
         <button
           type="button"
-          className={`mt-0.5 flex h-8 w-full items-center rounded-md px-2 text-left text-[13px] ${
-            section === "llm" ? "bg-hover font-medium text-ink" : "text-muted hover:bg-hover"
+          className={`inline-flex h-9 items-center gap-2 border-b-2 px-3 text-sm ${
+            section === "llm" ? "border-ink font-medium text-ink" : "border-transparent text-muted hover:text-ink"
           }`}
           onClick={() => setSection("llm")}
         >
+          <KeyRound size={14} />
           LLM
         </button>
       </nav>
-      <div className="min-w-0 flex-1 px-6 py-6">
+
+      {error ? (
+        <div className="mt-4">
+          <AlertBanner tone="destructive" title="Something went wrong">
+            {error}
+          </AlertBanner>
+        </div>
+      ) : null}
+      {notice ? (
+        <div className="mt-4">
+          <AlertBanner tone="success" title="Saved">
+            {notice}
+          </AlertBanner>
+        </div>
+      ) : null}
+
       {section === "profile" ? (
-        <>
-          <h2 className="text-2xl font-semibold tracking-tight">Profile & sharing</h2>
-          <p className="mt-1 text-sm text-muted">
-            Your public handle and whether other people can open the book.
-          </p>
-          {me?.hosted_mode && me.user ? (
-            <div className="mt-6 space-y-4 border border-line bg-surface p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-lg">Public profile</h3>
-                <span className="mono border border-line px-2 py-0.5 text-xs text-muted">
-                  {remaining} free starter runs left
-                </span>
-              </div>
-              <div className="h-1.5 w-full border border-line bg-paper">
-                <div
-                  className="h-full bg-slate"
-                  style={{ width: `${Math.min(100, ((me.free_runs_used || 0) / Math.max(1, me.free_runs_limit || 10)) * 100)}%` }}
-                />
-              </div>
-              <label className="block text-sm">
-                Handle
-                <input
-                  className={`mono mt-1 ${field}`}
-                  value={handle}
-                  autoComplete="off"
-                  onChange={(event) => setHandle(event.target.value.toLowerCase())}
-                />
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={portfolioPublic}
-                  onChange={(event) => setPortfolioPublic(event.target.checked)}
-                />
-                Make Portfolio Public
-              </label>
-              {sharePath ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="mono text-sm">{sharePath}</span>
-                  <button type="button" className={`${btnOutline} ${btnSm}`} onClick={() => void copyShareLink()}>
-                    {copiedShare ? "Copied" : "Copy link"}
-                  </button>
-                </div>
-              ) : null}
-              <button
-                type="button"
-                className={btnOutline}
-                disabled={busy}
-                onClick={() => {
-                  void saveProfile();
-                }}
-              >
-                Save sharing
-              </button>
-            </div>
-          ) : null}
+        <div className="mt-5 space-y-4">
           {me?.hosted_mode && me.user ? (
             <>
+              <SettingsCard
+                title="Public profile"
+                description="This is how other people see the book across PasseyFi."
+                footer={
+                  <SettingsFooter hint="A public handle is required before the portfolio can be shared.">
+                    <button
+                      type="button"
+                      className={btnPrimary}
+                      disabled={busy}
+                      onClick={() => {
+                        void saveProfile();
+                      }}
+                    >
+                      Save changes
+                    </button>
+                  </SettingsFooter>
+                }
+              >
+                <SettingsRow label="Free starter runs" hint={`${remaining} runs left on this account.`}>
+                  <div className="h-2 overflow-hidden rounded-full bg-hover">
+                    <div
+                      className="h-full rounded-full bg-slate"
+                      style={{
+                        width: `${Math.min(100, ((me.free_runs_used || 0) / Math.max(1, me.free_runs_limit || 10)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </SettingsRow>
+                <SettingsRow label="Handle" hint="Your public handle. It appears in the portfolio link.">
+                  <input
+                    className={`mono ${field}`}
+                    value={handle}
+                    autoComplete="off"
+                    onChange={(event) => setHandle(event.target.value.toLowerCase())}
+                  />
+                </SettingsRow>
+                <SettingsRow label="Public portfolio" hint="Allow other people to open the book from the share link.">
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      checked={portfolioPublic}
+                      onChange={setPortfolioPublic}
+                      label="Make Portfolio Public"
+                    />
+                    <span className="text-sm">{portfolioPublic ? "Public" : "Private"}</span>
+                  </div>
+                </SettingsRow>
+                {sharePath ? (
+                  <SettingsRow label="Share link" hint="Anyone with this path can open a public book.">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="mono text-sm">{sharePath}</span>
+                      <button type="button" className={`${btnOutline} ${btnSm}`} onClick={() => void copyShareLink()}>
+                        {copiedShare ? "Copied" : "Copy link"}
+                      </button>
+                    </div>
+                  </SettingsRow>
+                ) : null}
+              </SettingsCard>
+
               <form
-                className="mt-4 space-y-4 border border-line bg-surface p-4"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void saveEmail();
                 }}
               >
-                <h3 className="text-lg">Email</h3>
-                <label className="block text-sm">
-                  Email
-                  <input
-                    className={`mt-1 ${field}`}
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                  />
-                </label>
-                <label className="block text-sm">
-                  Current password
-                  <input
-                    className={`mt-1 ${field}`}
-                    type="password"
-                    autoComplete="current-password"
-                    value={emailPassword}
-                    onChange={(event) => setEmailPassword(event.target.value)}
-                  />
-                </label>
-                <button type="submit" className={btnOutline} disabled={busy}>
-                  Update email
-                </button>
+                <SettingsCard
+                  title="Email"
+                  description="Update the address used to sign in."
+                  footer={
+                    <SettingsFooter hint="Confirm with the current password.">
+                      <button type="submit" className={btnPrimary} disabled={busy}>
+                        Update email
+                      </button>
+                    </SettingsFooter>
+                  }
+                >
+                  <SettingsRow label="Email" hint="Only verified addresses can be shown on the profile.">
+                    <input
+                      className={field}
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                  </SettingsRow>
+                  <SettingsRow label="Current password" hint="Required to change the account email.">
+                    <input
+                      className={field}
+                      type="password"
+                      autoComplete="current-password"
+                      value={emailPassword}
+                      onChange={(event) => setEmailPassword(event.target.value)}
+                    />
+                  </SettingsRow>
+                </SettingsCard>
               </form>
+
               <form
-                className="mt-4 space-y-4 border border-line bg-surface p-4"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void savePassword();
                 }}
               >
-                <h3 className="text-lg">Password</h3>
-                <label className="block text-sm">
-                  Current password
-                  <input
-                    className={`mt-1 ${field}`}
-                    type="password"
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                  />
-                </label>
-                <label className="block text-sm">
-                  New password
-                  <input
-                    className={`mt-1 ${field}`}
-                    type="password"
-                    autoComplete="new-password"
-                    value={nextPassword}
-                    onChange={(event) => setNextPassword(event.target.value)}
-                  />
-                </label>
-                <label className="block text-sm">
-                  Confirm new password
-                  <input
-                    className={`mt-1 ${field}`}
-                    type="password"
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                  />
-                </label>
-                <button type="submit" className={btnOutline} disabled={busy}>
-                  Change password
-                </button>
+                <SettingsCard
+                  title="Password"
+                  description="Choose a new password for this account."
+                  footer={
+                    <SettingsFooter hint="The new password must match the confirmation field.">
+                      <button type="submit" className={btnPrimary} disabled={busy}>
+                        Change password
+                      </button>
+                    </SettingsFooter>
+                  }
+                >
+                  <SettingsRow label="Current password" hint="Enter the password you use today.">
+                    <input
+                      className={field}
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                    />
+                  </SettingsRow>
+                  <SettingsRow label="New password" hint="Use a password you have not used here before.">
+                    <input
+                      className={field}
+                      type="password"
+                      autoComplete="new-password"
+                      value={nextPassword}
+                      onChange={(event) => setNextPassword(event.target.value)}
+                    />
+                  </SettingsRow>
+                  <SettingsRow label="Confirm new password" hint="Repeat the new password.">
+                    <input
+                      className={field}
+                      type="password"
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                    />
+                  </SettingsRow>
+                </SettingsCard>
               </form>
             </>
-          ) : null}
-          {me?.hosted_mode && me.user ? null : (
-            <p className="mt-6 text-sm text-muted">
-              {me?.hosted_mode
-                ? "Sign in to set a public handle and share the portfolio."
-                : "Local mode keeps the book on this machine. Hosted sharing is available after sign-in."}
-            </p>
+          ) : (
+            <SettingsCard
+              title="Public profile"
+              description="Sharing is available after hosted sign-in."
+            >
+              <div className="px-5 py-4 text-sm text-muted">
+                {me?.hosted_mode
+                  ? "Sign in to set a public handle and share the portfolio."
+                  : "Local mode keeps the book on this machine. Hosted sharing is available after sign-in."}
+              </div>
+            </SettingsCard>
           )}
-        </>
+        </div>
       ) : (
-        <>
-          <h2 className="text-2xl font-semibold tracking-tight">LLM</h2>
-          <p className="mt-1 text-sm text-muted">
-            Plug in your own provider key. Saving a key switches PasseyFi from Demo Mode to Live LLM Mode.
-          </p>
-      <form
-        className="mt-6 space-y-4 border border-line bg-surface p-4"
-        autoComplete="off"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <label className="block text-sm">
-          Provider
-          <select
-            className={`mt-1 ${field}`}
-            value={provider}
-            onChange={(event) => applyProvider(event.target.value as LLMProvider)}
+        <form
+          className="mt-5"
+          autoComplete="off"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <SettingsCard
+            title="Model connection"
+            description="Plug in your own provider key. Saving a key switches PasseyFi from Demo Mode to Live LLM Mode."
+            footer={
+              <SettingsFooter hint="Test the connection after saving a key.">
+                <button
+                  type="button"
+                  className={btnOutline}
+                  disabled={busy}
+                  onClick={() => {
+                    void testConnection();
+                  }}
+                >
+                  Test connection
+                </button>
+                <button type="submit" className={btnPrimary} disabled={busy}>
+                  Save changes
+                </button>
+              </SettingsFooter>
+            }
           >
-            {PROVIDERS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block text-sm">
-          API key
-          <input
-            type="text"
-            name="llm-api-key"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            data-1p-ignore="true"
-            data-lpignore="true"
-            className={`mono mt-1 ${field}`}
-            value={apiKey}
-            placeholder={provider === "ollama" ? "Optional for local Ollama" : "Paste provider API key"}
-            onChange={(event) => setApiKey(event.target.value)}
-          />
-        </label>
-
-        <label className="block text-sm">
-          Model preset
-          <select
-            className={`mono mt-1 ${field}`}
-            value={presets.includes(model) ? model : ""}
-            onChange={(event) => {
-              setModel(event.target.value);
-              setCustomModel(event.target.value);
-            }}
-          >
-            <option value="">Custom model</option>
-            {presets.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block text-sm">
-          Custom model
-          <input
-            className={`mono mt-1 ${field}`}
-            value={customModel}
-            onChange={(event) => {
-              setCustomModel(event.target.value);
-              setModel(event.target.value);
-            }}
-          />
-        </label>
-
-        <label className="block text-sm">
-          Base URL
-          <input
-            className={`mono mt-1 ${field}`}
-            value={baseUrl}
-            placeholder={provider === "ollama" ? "http://127.0.0.1:11434" : "Optional override"}
-            onChange={(event) => setBaseUrl(event.target.value)}
-          />
-        </label>
-
-        <label className="block text-sm">
-          Search provider
-          <select
-            className={`mt-1 ${field}`}
-            value={searchProvider}
-            onChange={(event) => setSearchProvider(event.target.value as SearchProvider)}
-          >
-            {SEARCH_PROVIDERS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block text-sm">
-          Search API key
-          <input
-            type="text"
-            name="search-api-key"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            data-1p-ignore="true"
-            data-lpignore="true"
-            className={`mono mt-1 ${field}`}
-            value={searchKey}
-            placeholder={searchProvider === "duckduckgo" ? "Not required for DuckDuckGo" : "Paste search API key"}
-            onChange={(event) => setSearchKey(event.target.value)}
-          />
-        </label>
-
-        <div className="border border-line">
-          <button
-            type="button"
-            className="flex w-full items-center justify-between px-3 py-2 text-left text-sm"
-            onClick={() => setMcpOpen((open) => !open)}
-          >
-            <span>External MCP Servers</span>
-            <span className="text-xs text-muted">{mcpOpen ? "Hide" : "Show"}</span>
-          </button>
-          {mcpOpen ? (
-            <div className="space-y-3 border-t border-line p-3">
-              {mcpServers.map((server, index) => (
-                <div key={`${server.name}-${index}`} className="grid gap-2 border border-line p-2">
-                  <input
-                    className={field}
-                    value={server.name}
-                    placeholder="Name"
-                    onChange={(event) =>
-                      setMcpServers((rows) =>
-                        rows.map((item, itemIndex) =>
-                          itemIndex === index ? { ...item, name: event.target.value } : item,
-                        ),
-                      )
-                    }
-                  />
-                  <input
-                    className={`mono ${field}`}
-                    value={server.url_or_command}
-                    placeholder="https://… or command"
-                    onChange={(event) =>
-                      setMcpServers((rows) =>
-                        rows.map((item, itemIndex) =>
-                          itemIndex === index ? { ...item, url_or_command: event.target.value } : item,
-                        ),
-                      )
-                    }
-                  />
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={server.enabled}
-                      onChange={(event) =>
-                        setMcpServers((rows) =>
-                          rows.map((item, itemIndex) =>
-                            itemIndex === index ? { ...item, enabled: event.target.checked } : item,
-                          ),
-                        )
-                      }
-                    />
-                    Enabled
-                  </label>
-                  <button
-                    type="button"
-                    className={`${btnDanger} ${btnSm} justify-self-start`}
-                    onClick={() => setMcpServers((rows) => rows.filter((_, itemIndex) => itemIndex !== index))}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                className={`${btnOutline} ${btnSm}`}
-                onClick={() =>
-                  setMcpServers((rows) => [...rows, { name: "", url_or_command: "", enabled: false }])
-                }
+            <SettingsRow label="Provider" hint="The service that hosts the model.">
+              <select
+                className={field}
+                value={provider}
+                onChange={(event) => applyProvider(event.target.value as LLMProvider)}
               >
-                Add MCP server
-              </button>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" className={btnOutline} disabled={busy}>
-            Save
-          </button>
-          <button
-            type="button"
-            className={btnOutline}
-            disabled={busy}
-            onClick={() => {
-              void testConnection();
-            }}
-          >
-            Test Connection
-          </button>
-        </div>
-      </form>
-        </>
+                {PROVIDERS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </SettingsRow>
+            <SettingsRow label="API key" hint="Stored locally. Leave the masked value unchanged to keep the current key.">
+              <input
+                type="text"
+                name="llm-api-key"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                data-1p-ignore="true"
+                data-lpignore="true"
+                className={`mono ${field}`}
+                value={apiKey}
+                placeholder={provider === "ollama" ? "Optional for local Ollama" : "Paste provider API key"}
+                onChange={(event) => setApiKey(event.target.value)}
+              />
+            </SettingsRow>
+            <SettingsRow label="Model preset" hint="Pick a known model, or choose Custom model.">
+              <select
+                className={`mono ${field}`}
+                value={presets.includes(model) ? model : ""}
+                onChange={(event) => {
+                  setModel(event.target.value);
+                  setCustomModel(event.target.value);
+                }}
+              >
+                <option value="">Custom model</option>
+                {presets.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </SettingsRow>
+            <SettingsRow label="Custom model" hint="Override the preset with any model id the provider accepts.">
+              <input
+                className={`mono ${field}`}
+                value={customModel}
+                onChange={(event) => {
+                  setCustomModel(event.target.value);
+                  setModel(event.target.value);
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow label="Base URL" hint="Optional override for a compatible endpoint.">
+              <input
+                className={`mono ${field}`}
+                value={baseUrl}
+                placeholder={provider === "ollama" ? "http://127.0.0.1:11434" : "Optional override"}
+                onChange={(event) => setBaseUrl(event.target.value)}
+              />
+            </SettingsRow>
+            <SettingsRow label="Search provider" hint="Used when an agent needs public web results.">
+              <select
+                className={field}
+                value={searchProvider}
+                onChange={(event) => setSearchProvider(event.target.value as SearchProvider)}
+              >
+                {SEARCH_PROVIDERS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </SettingsRow>
+            <SettingsRow label="Search API key" hint="Not required for DuckDuckGo.">
+              <input
+                type="text"
+                name="search-api-key"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                data-1p-ignore="true"
+                data-lpignore="true"
+                className={`mono ${field}`}
+                value={searchKey}
+                placeholder={searchProvider === "duckduckgo" ? "Not required for DuckDuckGo" : "Paste search API key"}
+                onChange={(event) => setSearchKey(event.target.value)}
+              />
+            </SettingsRow>
+            <SettingsRow label="External MCP servers" hint="Optional tools the agents can call.">
+              <div className="overflow-hidden rounded-lg border border-line">
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-sm"
+                  onClick={() => setMcpOpen((open) => !open)}
+                >
+                  <span>{mcpServers.length} configured</span>
+                  <span className="text-xs text-muted">{mcpOpen ? "Hide" : "Show"}</span>
+                </button>
+                {mcpOpen ? (
+                  <div className="space-y-3 border-t border-line p-3">
+                    {mcpServers.map((server, index) => (
+                      <div key={`${server.name}-${index}`} className="grid gap-2 rounded-lg border border-line p-3">
+                        <input
+                          className={field}
+                          value={server.name}
+                          placeholder="Name"
+                          onChange={(event) =>
+                            setMcpServers((rows) =>
+                              rows.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, name: event.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <input
+                          className={`mono ${field}`}
+                          value={server.url_or_command}
+                          placeholder="https://… or command"
+                          onChange={(event) =>
+                            setMcpServers((rows) =>
+                              rows.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, url_or_command: event.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <div className="flex items-center gap-3">
+                          <Switch
+                            checked={server.enabled}
+                            label={`Enable ${server.name || "MCP server"}`}
+                            onChange={(enabled) =>
+                              setMcpServers((rows) =>
+                                rows.map((item, itemIndex) => (itemIndex === index ? { ...item, enabled } : item)),
+                              )
+                            }
+                          />
+                          <span className="text-sm">Enabled</span>
+                        </div>
+                        <button
+                          type="button"
+                          className={`${btnDanger} ${btnSm} justify-self-start`}
+                          onClick={() => setMcpServers((rows) => rows.filter((_, itemIndex) => itemIndex !== index))}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className={`${btnOutline} ${btnSm}`}
+                      onClick={() =>
+                        setMcpServers((rows) => [...rows, { name: "", url_or_command: "", enabled: false }])
+                      }
+                    >
+                      Add MCP server
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </SettingsRow>
+          </SettingsCard>
+        </form>
       )}
-
-      {error ? <p className="mt-3 text-sm text-crimson">{error}</p> : null}
-      {notice ? <p className="mt-3 text-sm text-forest">{notice}</p> : null}
-      </div>
     </div>
   );
 }

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.market_data import get_cached_history, get_price_history
+from backend.market_data import get_price_history, history_is_cached, prefetch_price_histories
 from backend.tools.market_data import _CHART_LOOKBACK_DAYS
 from backend.models import (
     ApplySizingRequest,
@@ -24,7 +24,7 @@ from backend.models import (
     TagExposure,
     Thesis,
 )
-from backend.risk_engine import apply_sizing_request, compute_portfolio_risk
+from backend.risk_engine import MACRO_BENCHMARKS, apply_sizing_request, compute_portfolio_risk
 from backend.storage import (
     StorageError,
     append_changelog,
@@ -287,11 +287,19 @@ def get_portfolio_live(refresh: bool = Query(default=False)) -> PortfolioLive:
 
     theses = list_theses()
     open_theses = [thesis for thesis in theses if thesis.status in _OPEN_STATUSES]
+    live_tickers = [position.ticker for thesis in open_theses for position in thesis.positions]
+    cached_before = {
+        ticker.strip().upper(): (not refresh) and history_is_cached(ticker)
+        for ticker in live_tickers
+        if ticker.strip()
+    }
+    prefetch_price_histories([*live_tickers, *MACRO_BENCHMARKS], force=refresh)
     rows: list[PortfolioTickerRow] = []
     for thesis in open_theses:
         status = _thesis_status(thesis)
         for position in thesis.positions:
-            history, from_cache = get_cached_history(position.ticker, force=refresh)
+            history = get_price_history(position.ticker)
+            from_cache = cached_before.get(position.ticker.strip().upper(), False)
             live_price = history.last_close
             source = "cache" if from_cache else history.source
             rows.append(

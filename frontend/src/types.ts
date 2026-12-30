@@ -601,6 +601,7 @@ export interface RiskPositionRow {
   live_price: number | null;
   pnl_pct: number | null;
   status: PortfolioRowStatus;
+  recommended_risk_share_pct: number;
 }
 
 export interface ThesisRiskRow {
@@ -610,6 +611,13 @@ export interface ThesisRiskRow {
   capital_weight_pct: number;
   risk_share_pct: number;
   thesis_vol_pct: number;
+  status: PortfolioRowStatus;
+  last_checked: string | null;
+  observables_total: number;
+  observables_broken: number;
+  pnl_pct: number | null;
+  recommended_capital_weight_pct: number;
+  recommended_risk_share_pct: number;
 }
 
 export interface CorrelationMatrix {
@@ -620,6 +628,20 @@ export interface CorrelationMatrix {
 export interface HighCorrPair {
   ticker_a: string;
   ticker_b: string;
+  correlation: number;
+}
+
+export interface ThesisCorrelationMatrix {
+  slugs: string[];
+  titles: string[];
+  values: number[][];
+}
+
+export interface ThesisCorrPair {
+  slug_a: string;
+  slug_b: string;
+  title_a: string;
+  title_b: string;
   correlation: number;
 }
 
@@ -655,6 +677,8 @@ export interface PortfolioRiskReport {
   theses: ThesisRiskRow[];
   correlation_matrix: CorrelationMatrix;
   high_corr_pairs: HighCorrPair[];
+  thesis_correlation_matrix: ThesisCorrelationMatrix;
+  thesis_corr_pairs: ThesisCorrPair[];
   stress_tests: StressTestResult[];
   warnings: string[];
 }

@@ -15,6 +15,11 @@
   --color-crimson: #dc2626;
   --color-slate: #171717;
   --color-accent-fg: #fafafa;
+  --chart-1: #171717;
+  --chart-2: #2563eb;
+  --chart-3: #15803d;
+  --chart-4: #b45309;
+  --chart-5: #7c3aed;
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.5rem;
@@ -33,6 +38,11 @@ html.dark {
   --color-crimson: #f87171;
   --color-slate: #fafafa;
   --color-accent-fg: #171717;
+  --chart-1: #fafafa;
+  --chart-2: #60a5fa;
+  --chart-3: #4ade80;
+  --chart-4: #fbbf24;
+  --chart-5: #c4b5fd;
 }
 
 html,

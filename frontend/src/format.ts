@@ -29,3 +29,15 @@ export function formatLocaleTime(value: string): string {
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString();
 }
+
+export function formatCheckedAgo(value: string | null): string {
+  if (!value) return "Not checked";
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return value;
+  const minutes = Math.max(0, Math.round((Date.now() - then) / 60000));
+  if (minutes < 1) return "Checked just now";
+  if (minutes < 60) return `Checked ${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `Checked ${hours}h ago`;
+  return `Checked ${Math.round(hours / 24)}d ago`;
+}

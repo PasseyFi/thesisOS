@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   CartesianGrid,
   Line,
@@ -9,8 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import type { ChartSeries, ThesisCharts } from "../types";
-
-const SERIES_COLORS = ["#60A5FA", "#34D399", "#FBBF24", "#F87171", "#9AA3B2"];
+import { CHART_COLORS, ChartTooltip, chartTick } from "./ChartTooltip";
 
 interface ChartPanelProps {
   charts: ThesisCharts | null;
@@ -29,6 +29,20 @@ function mergeSeries(seriesList: ChartSeries[]): Record<string, string | number>
   return [...byDate.values()].sort((left, right) => String(left.date).localeCompare(String(right.date)));
 }
 
+function ChartCard({ title, description, children }: { title?: string; description?: string; children: ReactNode }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      {title ? (
+        <div className="px-4 py-4">
+          <h4 className="text-base font-semibold tracking-tight">{title}</h4>
+          {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
+        </div>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
 function SeriesChart({
   title,
   seriesList,
@@ -42,74 +56,74 @@ function SeriesChart({
 }) {
   const data = mergeSeries(seriesList);
   if (data.length === 0) {
-    return <p className="text-sm text-muted">No chart data.</p>;
+    return (
+      <ChartCard title={title} description={thresholdLabel}>
+        <p className="px-4 pb-4 text-sm text-muted">No chart data.</p>
+      </ChartCard>
+    );
   }
   return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="text-sm font-medium">{title}</h4>
-        {thresholdLabel ? <p className="mono text-[11px] text-muted">{thresholdLabel}</p> : null}
-      </div>
-      <div className="h-[300px] min-h-[300px] w-full border border-line bg-paper px-2 py-2">
+    <ChartCard title={title} description={thresholdLabel}>
+      <div className="h-[280px] min-h-[280px] w-full px-2 pb-2">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke="var(--color-line)" vertical={false} />
-            <XAxis dataKey="date" tick={{ fontSize: 10, fontFamily: "JetBrains Mono" }} minTickGap={28} />
-            <YAxis
-              tick={{ fontSize: 10, fontFamily: "JetBrains Mono" }}
-              width={44}
-              domain={["auto", "auto"]}
-            />
-            <Tooltip
-              contentStyle={{
-                background: "var(--color-surface)",
-                border: "1px solid var(--color-line)",
-                color: "var(--color-ink)",
-                fontFamily: "JetBrains Mono",
-                fontSize: 12,
-              }}
-            />
+            <CartesianGrid stroke="var(--color-line)" strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="date" tick={chartTick} tickLine={false} axisLine={false} minTickGap={28} />
+            <YAxis tick={chartTick} tickLine={false} axisLine={false} width={44} domain={["auto", "auto"]} />
+            <Tooltip content={<ChartTooltip />} />
             {seriesList.map((series, index) => (
               <Line
                 key={series.ticker}
                 type="monotone"
                 dataKey={series.ticker}
                 name={series.label}
-                stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
+                stroke={CHART_COLORS[index % CHART_COLORS.length]}
                 dot={false}
-                strokeWidth={1.6}
+                strokeWidth={2}
                 connectNulls
               />
             ))}
             {threshold != null ? (
               <ReferenceLine
                 y={threshold}
-                stroke="#FBBF24"
+                stroke="var(--color-amber)"
                 strokeDasharray="4 4"
-                label={{ value: thresholdLabel || String(threshold), fill: "#FBBF24", fontSize: 10 }}
+                label={{ value: thresholdLabel || String(threshold), fill: "var(--color-amber)", fontSize: 10 }}
               />
             ) : null}
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-2 flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3 border-t border-line px-4 py-3">
         {seriesList.map((series, index) => (
-          <p key={series.ticker} className="mono text-[11px] text-muted">
-            <span style={{ color: SERIES_COLORS[index % SERIES_COLORS.length] }}>{series.label}</span>
-            {series.last != null ? ` ${series.last.toFixed(2)}` : ""}
+          <p key={series.ticker} className="flex items-center gap-1.5 text-xs text-muted">
+            <span
+              className="h-2 w-2 rounded-[2px]"
+              style={{ background: CHART_COLORS[index % CHART_COLORS.length] }}
+            />
+            <span className="mono">{series.label}</span>
+            {series.last != null ? <span className="mono text-ink">{series.last.toFixed(2)}</span> : null}
           </p>
         ))}
       </div>
-    </div>
+    </ChartCard>
   );
 }
 
 export function ThesisSupportChart({ charts, loading }: ChartPanelProps) {
   if (loading) {
-    return <p className="text-sm text-muted">Loading thesis chart…</p>;
+    return (
+      <ChartCard title="Thesis chart">
+        <p className="px-4 pb-4 text-sm text-muted">Loading thesis chart…</p>
+      </ChartCard>
+    );
   }
   if (!charts?.context) {
-    return <p className="text-sm text-muted">No supporting chart for this thesis.</p>;
+    return (
+      <ChartCard title="Thesis chart">
+        <p className="px-4 pb-4 text-sm text-muted">No supporting chart for this thesis.</p>
+      </ChartCard>
+    );
   }
   return (
     <div>
@@ -126,10 +140,18 @@ export function ThesisSupportChart({ charts, loading }: ChartPanelProps) {
 
 export function LegsChart({ charts, loading }: ChartPanelProps) {
   if (loading) {
-    return <p className="text-sm text-muted">Loading legs chart…</p>;
+    return (
+      <ChartCard title="Legs, rebased to 100">
+        <p className="px-4 pb-4 text-sm text-muted">Loading legs chart…</p>
+      </ChartCard>
+    );
   }
   if (!charts) {
-    return <p className="text-sm text-muted">Legs chart unavailable.</p>;
+    return (
+      <ChartCard title="Legs, rebased to 100">
+        <p className="px-4 pb-4 text-sm text-muted">Legs chart unavailable.</p>
+      </ChartCard>
+    );
   }
   return <SeriesChart title="Legs, rebased to 100" seriesList={charts.legs} />;
 }

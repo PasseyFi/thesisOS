@@ -9,7 +9,7 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend.models import Portfolio, PortfolioRiskReport, Thesis
+from backend.models import Observable, Portfolio, PortfolioRiskReport, Thesis
 from backend.risk_engine import (
     annualized_covariance,
     compute_portfolio_risk,
@@ -260,3 +260,91 @@ def test_apply_sizing_persists_weights_and_changelog(isolated_data: Path, monkey
     assert "vol_target_rebalance" in actions
     ai_actions = [entry.action for entry in load_changelog("ai-power-bottleneck")]
     assert "vol_target_rebalance" in ai_actions
+
+
+def test_same_thesis_legs_are_excluded_from_high_corr_pairs() -> None:
+    rng = np.random.default_rng(21)
+    factor = rng.normal(0.0, 0.012, size=180)
+    index = pd.bdate_range("2026-01-01", periods=180).strftime("%Y-%m-%d")
+    returns = pd.DataFrame(
+        {
+            "TLT": factor + rng.normal(0.0, 0.002, size=180),
+            "IEF": factor + rng.normal(0.0, 0.002, size=180),
+            "FCX": rng.normal(0.0, 0.015, size=180),
+        },
+        index=index,
+    )
+    assert float(returns.corr().loc["TLT", "IEF"]) > 0.7
+    bonds = _thesis(
+        "duration",
+        [
+            {"ticker": "TLT", "direction": "long", "size_pct": 15.0},
+            {"ticker": "IEF", "direction": "long", "size_pct": 15.0},
+        ],
+    )
+    copper = _thesis("copper", [{"ticker": "FCX", "direction": "long", "size_pct": 20.0}])
+    report = compute_portfolio_risk(
+        [bonds, copper],
+        Portfolio(cash_pct=50.0, allocations=[], updated_at="2026-12-23T00:00:00Z"),
+        returns=returns,
+        last_prices={"TLT": 90.0, "IEF": 95.0, "FCX": 40.0},
+        benchmark_changes=pd.DataFrame(),
+    )
+    flagged = {(pair.ticker_a, pair.ticker_b) for pair in report.high_corr_pairs}
+    assert ("IEF", "TLT") not in flagged
+    assert ("TLT", "IEF") not in flagged
+    assert report.thesis_correlation_matrix.slugs == ["duration", "copper"]
+    assert len(report.theses) == 2
+    assert abs(sum(row.recommended_risk_share_pct for row in report.positions) - 100.0) < 0.2
+
+
+def test_thesis_row_carries_status_last_check_and_broken_count() -> None:
+    daily_cov = np.array([[0.0004]])
+    returns = _returns_from_cov(daily_cov, seed=8)
+    returns.columns = ["VRT"]
+    thesis = Thesis(
+        slug="ai-power",
+        title="AI Power",
+        market="Test",
+        theme_tags=["test"],
+        status="active",
+        stance="bull",
+        timeframe="6-12 months",
+        core_thesis="Test thesis.",
+        contrarian_view="Test bear case.",
+        conviction="high",
+        positions=[{"ticker": "VRT", "direction": "long", "size_pct": 22.0}],  # type: ignore[arg-type]
+        observables=[
+            Observable(
+                id="inv-1",
+                kind="invalidation",
+                description="Power bottleneck clears.",
+                rule_type="qualitative",
+                status="broken",
+                last_checked="2026-12-30T01:00:00Z",
+            ),
+            Observable(
+                id="conf-1",
+                kind="confirmation",
+                description="Backlog holds.",
+                rule_type="qualitative",
+                status="holding",
+                last_checked="2026-12-30T02:00:00Z",
+            ),
+        ],
+        created_at="2026-12-23T00:00:00Z",
+        updated_at="2026-12-23T00:00:00Z",
+    )
+    report = compute_portfolio_risk(
+        [thesis],
+        Portfolio(cash_pct=78.0, allocations=[], updated_at="2026-12-23T00:00:00Z"),
+        returns=returns,
+        last_prices={"VRT": 100.0},
+        benchmark_changes=pd.DataFrame(),
+    )
+    row = report.theses[0]
+    assert row.status == "broken"
+    assert row.last_checked == "2026-12-30T02:00:00Z"
+    assert row.observables_total == 2
+    assert row.observables_broken == 1
+    assert row.recommended_capital_weight_pct > 0

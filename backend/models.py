@@ -985,6 +985,7 @@ class RiskPositionRow(BaseModel):
     live_price: Optional[float] = None
     pnl_pct: Optional[float] = None
     status: Literal["intact", "weakening", "broken"] = "intact"
+    recommended_risk_share_pct: float = 0.0
 
 
 class ThesisRiskRow(BaseModel):
@@ -994,6 +995,13 @@ class ThesisRiskRow(BaseModel):
     capital_weight_pct: float
     risk_share_pct: float
     thesis_vol_pct: float
+    status: Literal["intact", "weakening", "broken"] = "intact"
+    last_checked: Optional[str] = None
+    observables_total: int = 0
+    observables_broken: int = 0
+    pnl_pct: Optional[float] = None
+    recommended_capital_weight_pct: float = 0.0
+    recommended_risk_share_pct: float = 0.0
 
 
 class CorrelationMatrix(BaseModel):
@@ -1004,6 +1012,20 @@ class CorrelationMatrix(BaseModel):
 class HighCorrPair(BaseModel):
     ticker_a: str
     ticker_b: str
+    correlation: float
+
+
+class ThesisCorrelationMatrix(BaseModel):
+    slugs: list[str] = Field(default_factory=list)
+    titles: list[str] = Field(default_factory=list)
+    values: list[list[float]] = Field(default_factory=list)
+
+
+class ThesisCorrPair(BaseModel):
+    slug_a: str
+    slug_b: str
+    title_a: str
+    title_b: str
     correlation: float
 
 
@@ -1039,6 +1061,8 @@ class PortfolioRiskReport(BaseModel):
     theses: list[ThesisRiskRow] = Field(default_factory=list)
     correlation_matrix: CorrelationMatrix = Field(default_factory=CorrelationMatrix)
     high_corr_pairs: list[HighCorrPair] = Field(default_factory=list)
+    thesis_correlation_matrix: ThesisCorrelationMatrix = Field(default_factory=ThesisCorrelationMatrix)
+    thesis_corr_pairs: list[ThesisCorrPair] = Field(default_factory=list)
     stress_tests: list[StressTestResult] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 

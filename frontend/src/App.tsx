@@ -625,7 +625,11 @@ export default function App() {
                 <span className="mono text-xs text-muted">Ctrl+K</span>
               </button>
             </header>
-            <div className={`min-h-0 flex-1 ${route.kind === "workspace" ? "overflow-hidden" : "overflow-auto"}`}>
+            <div
+              className={`min-h-0 flex-1 ${
+                route.kind === "workspace" || route.kind === "theses" ? "overflow-hidden" : "overflow-auto"
+              }`}
+            >
               {route.kind === "portfolio" ? (
                 <PortfolioView
                   canMutate={!hostedSignedOut}
@@ -642,7 +646,6 @@ export default function App() {
                   onSelectSlug={(slug) => navigate(`/theses/${slug}`)}
                   onBack={() => navigate("/theses")}
                   onAddThesis={() => navigate("/add/library")}
-                  onOpenCopilot={() => setCopilotOpen(true)}
                 />
               ) : null}
               {route.kind === "add" ? (

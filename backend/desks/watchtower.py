@@ -10,7 +10,7 @@ from datetime import date
 
 from backend.desks.prompts import load_desk_prompt
 from backend.llm import complete_json, current_execution, merge_execution
-from backend.market_data import evaluate_price_rule, get_price_history
+from backend.market_data import evaluate_price_rule, get_price_history, prefetch_price_histories
 from backend.models import ExecutionMeta, Observable, QualitativeCheck, Thesis, WatchtowerReport
 from backend.storage import list_source_files, load_source_text
 
@@ -84,6 +84,12 @@ def interrogate_thesis(thesis: Thesis, *, qualitative: bool = True) -> Watchtowe
     updated: list[Observable] = []
     executions: list[ExecutionMeta] = []
     history_cache: dict[str, object] = {}
+    price_tickers = [
+        (observable.ticker or "").upper()
+        for observable in thesis.observables
+        if observable.rule_type == "price_rule" and observable.ticker
+    ]
+    prefetch_price_histories(price_tickers)
     for observable in thesis.observables:
         if observable.rule_type == "price_rule":
             ticker = (observable.ticker or "").upper()

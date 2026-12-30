@@ -11,10 +11,10 @@ const GROUPS: { kind: ObservableKind; label: string }[] = [
 ];
 
 function statusClass(status: Observable["status"]): string {
-  if (status === "broken") return "text-crimson border-crimson";
-  if (status === "weakening") return "text-amber border-amber";
-  if (status === "triggered") return "text-forest border-forest";
-  return "text-forest border-forest";
+  if (status === "broken") return "border-crimson/40 bg-crimson/15 text-crimson";
+  if (status === "weakening") return "border-amber/40 bg-amber/15 text-amber";
+  if (status === "triggered") return "border-forest/40 bg-forest/15 text-forest";
+  return "border-forest/40 bg-forest/15 text-forest";
 }
 
 function ruleBadge(observable: Observable): string {
