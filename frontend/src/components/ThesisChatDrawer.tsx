@@ -1,8 +1,10 @@
+import { X } from "lucide-react";
 import { useState } from "react";
 import { chatThesis, saveChatInsight } from "../api";
 import { requireHostedSignIn } from "../session";
 import type { ChatMessage, ChatToolCall, Thesis } from "../types";
-import { btnOutline, btnPrimary, btnSm, textarea } from "../ui";
+import { btnGhost, btnSm } from "../ui";
+import { ChatAssistantBlock, ChatComposer, ChatEmpty, ChatSuggestions, ChatUserBubble } from "./ChatComposer";
 
 interface ThesisChatDrawerProps {
   thesis: Thesis;
@@ -67,92 +69,88 @@ export function ThesisChatDrawer({ thesis, open, onClose, onInsightSaved }: Thes
     }
   }
 
+  const empty = turns.length === 0;
+
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/40">
       <button type="button" className="h-full flex-1 cursor-default" aria-label="Close interrogation" onClick={onClose} />
       <aside className="flex h-full w-full max-w-md flex-col border-l border-line bg-surface">
-        <header className="flex items-start justify-between border-b border-line px-4 py-3">
+        <header className="flex items-start justify-between px-4 py-3">
           <div>
             <p className="text-[11px] uppercase tracking-[0.16em] text-muted">Interrogate</p>
             <h2 className="text-xl font-semibold tracking-tight">{thesis.title}</h2>
           </div>
-          <button type="button" className={`${btnOutline} ${btnSm}`} onClick={onClose}>
-            Close
+          <button type="button" className={`${btnGhost} ${btnSm} px-2`} aria-label="Close" onClick={onClose}>
+            <X size={14} />
           </button>
         </header>
-        <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
-          {STARTERS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              className={`${btnOutline} ${btnSm} h-auto py-1 text-left text-muted`}
-              disabled={busy}
-              onClick={() => void send(chip)}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-          {turns.length === 0 ? (
-            <p className="text-sm text-muted">Ask about this thesis, a ticker, or a hedge structure.</p>
-          ) : null}
-          {turns.map((turn, index) => (
-            <div key={`${turn.role}-${index}`} className={turn.role === "user" ? "text-right" : ""}>
-              {turn.toolCalls && turn.toolCalls.length > 0 ? (
-                <div className="mb-1 flex flex-wrap gap-1">
-                  {turn.toolCalls.map((call, callIndex) => (
-                    <span
-                      key={`${call.tool}-${callIndex}`}
-                      className="mono border border-line bg-paper px-2 py-0.5 text-[10px] text-muted"
-                      title={call.summary}
-                    >
-                      {call.tool}({call.query_or_args ? `"${call.query_or_args}"` : ""})
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              <p className={`inline-block max-w-[95%] border border-line px-3 py-2 text-sm ${turn.role === "user" ? "bg-hover" : "bg-paper"}`}>
-                {turn.content}
-              </p>
-              {turn.role === "assistant" ? (
-                <div className="mt-1">
-                  <button
-                    type="button"
-                    className="text-xs text-slate"
-                    disabled={saving === turn.content}
-                    onClick={() => void saveInsight(turn.content)}
-                  >
-                    {saving === turn.content ? "Saving…" : "Save Insight to Sources"}
-                  </button>
-                </div>
-              ) : null}
+        {empty ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
+            <ChatEmpty title="How can I help with this thesis?" lead="Ask about a ticker, a hedge, or the strongest bear case." />
+            <div className="w-full">
+              <ChatComposer
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => void send(draft)}
+                placeholder="Compare TLT vs IEF duration"
+                hint="Use the Interrogation agent to answer."
+                busy={busy}
+              />
             </div>
-          ))}
-          {busy ? <p className="text-xs text-muted">Running tools and drafting a reply…</p> : null}
-          {error ? <p className="text-sm text-crimson">{error}</p> : null}
-        </div>
-        <form
-          className="border-t border-line p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send(draft);
-          }}
-        >
-          <textarea
-            className={`h-20 ${textarea}`}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Compare TLT vs IEF duration"
-          />
-          <button
-            type="submit"
-            className={`mt-2 ${btnPrimary}`}
-            disabled={busy || !draft.trim()}
-          >
-            Send
-          </button>
-        </form>
+            <ChatSuggestions items={STARTERS} disabled={busy} onPick={(chip) => void send(chip)} />
+            {error ? <p className="text-sm text-crimson">{error}</p> : null}
+          </div>
+        ) : (
+          <>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+              {turns.map((turn, index) => (
+                <div key={`${turn.role}-${index}`}>
+                  {turn.role === "user" ? (
+                    <ChatUserBubble text={turn.content} />
+                  ) : (
+                    <ChatAssistantBlock>
+                      {turn.toolCalls && turn.toolCalls.length > 0 ? (
+                        <div className="mb-2 flex flex-wrap gap-1">
+                          {turn.toolCalls.map((call, callIndex) => (
+                            <span
+                              key={`${call.tool}-${callIndex}`}
+                              className="mono rounded-full border border-line bg-paper px-2 py-0.5 text-[10px] text-muted"
+                              title={call.summary}
+                            >
+                              {call.tool}
+                              {call.query_or_args ? `("${call.query_or_args}")` : ""}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                      <p className="whitespace-pre-wrap">{turn.content}</p>
+                      <button
+                        type="button"
+                        className="mt-2 text-xs text-muted hover:text-ink"
+                        disabled={saving === turn.content}
+                        onClick={() => void saveInsight(turn.content)}
+                      >
+                        {saving === turn.content ? "Saving…" : "Save insight to sources"}
+                      </button>
+                    </ChatAssistantBlock>
+                  )}
+                </div>
+              ))}
+              {busy ? <p className="text-xs text-muted">Running tools and drafting a reply…</p> : null}
+              {error ? <p className="text-sm text-crimson">{error}</p> : null}
+            </div>
+            <div className="px-4 pb-4">
+              <ChatComposer
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => void send(draft)}
+                placeholder="Compare TLT vs IEF duration"
+                hint="Use the Interrogation agent to answer."
+                busy={busy}
+              />
+            </div>
+          </>
+        )}
       </aside>
     </div>
   );

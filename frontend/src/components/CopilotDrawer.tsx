@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight, X } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { applyCopilotProposal, chatCopilot } from "../api";
-import { AgentCallButton } from "./AgentCallButton";
+import { ChatAssistantBlock, ChatComposer, ChatEmpty, ChatSuggestions, ChatUserBubble } from "./ChatComposer";
 import { requireHostedSignIn } from "../session";
 import type {
   ChatMessage,
@@ -11,7 +11,7 @@ import type {
   CopilotToolTrace,
   Thesis,
 } from "../types";
-import { btnGhost, btnOutline, btnPrimary, btnSm, textarea } from "../ui";
+import { btnGhost, btnPrimary, btnSm } from "../ui";
 
 interface CopilotDrawerProps {
   open: boolean;
@@ -228,9 +228,21 @@ export function CopilotDrawer({
   const [error, setError] = useState<string | null>(null);
   const [applying, setApplying] = useState<string | null>(null);
   const [applied, setApplied] = useState<Record<string, string>>({});
+  const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveType: CopilotContextType = detached ? "global" : contextType;
   const starters = useMemo(() => STARTERS[effectiveType], [effectiveType]);
+  const empty = turns.length === 0;
+  const emptyTitle =
+    effectiveType === "thesis"
+      ? "How can I help with this thesis?"
+      : effectiveType === "portfolio"
+        ? "How can I help with the book?"
+        : "How can I help you today?";
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [turns, busy]);
 
   if (!open) return null;
 
@@ -294,8 +306,8 @@ export function CopilotDrawer({
           <X size={14} />
         </button>
       </header>
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2">
-        <span className="inline-flex items-center gap-1 rounded-md bg-hover px-2 py-1 text-xs">
+      <div className="flex items-center gap-2 px-4 py-2">
+        <span className="inline-flex items-center gap-1 rounded-full bg-hover px-2.5 py-1 text-xs">
           {detached ? "Global Research" : contextLabel}
           {!detached && contextType !== "global" ? (
             <button type="button" aria-label="Detach context" className="text-muted hover:text-ink" onClick={onDetach}>
@@ -304,88 +316,81 @@ export function CopilotDrawer({
           ) : null}
         </span>
       </div>
-      <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
-        {starters.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            className={`${btnOutline} ${btnSm} h-auto py-1 text-left text-muted`}
-            disabled={busy}
-            onClick={() => void send(chip)}
-          >
-            {chip}
-          </button>
-        ))}
-      </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-        {turns.length === 0 ? (
-          <p className="text-sm text-muted">Ask Copilot to screen peers, build a pair, or inspect the current book.</p>
-        ) : null}
-        {turns.map((turn, index) => (
-          <div key={`${turn.role}-${index}`} className={turn.role === "user" ? "text-right" : ""}>
-            {turn.role === "assistant" && turn.toolTrace ? <ToolTrace traces={turn.toolTrace} /> : null}
-            <div
-              className={`inline-block max-w-[95%] rounded-md border border-line px-3 py-2 text-left ${
-                turn.role === "user" ? "bg-hover" : "bg-paper"
-              }`}
-            >
-              {turn.role === "assistant" ? <MarkdownBody text={turn.content} /> : <p className="text-sm">{turn.content}</p>}
-            </div>
-            {turn.proposals && turn.proposals.length > 0 ? (
-              <div className="mt-2 space-y-2">
-                {turn.proposals.map((proposal) => (
-                  <div key={proposal.id} className="rounded-md border border-line bg-surface p-3 text-left">
-                    <p className="text-sm font-medium">{proposal.title}</p>
-                    <p className="mt-1 text-xs text-muted">{proposal.summary}</p>
-                    {applied[proposal.id] ? (
-                      <p className="mt-2 text-xs text-forest">Applied to {applied[proposal.id]}</p>
-                    ) : (
-                      <button
-                        type="button"
-                        className={`mt-2 ${btnPrimary} ${btnSm}`}
-                        disabled={applying === proposal.id}
-                        onClick={() => void apply(proposal)}
-                      >
-                        {applying === proposal.id
-                          ? "Applying…"
-                          : proposal.kind === "create_thesis"
-                            ? "Create Thesis"
-                            : proposal.kind === "update_thesis"
-                              ? "Update Thesis"
-                              : "Save note"}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : null}
+      {empty ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
+          <ChatEmpty title={emptyTitle} lead="Screen peers, build a pair, or inspect the current book." />
+          <div className="w-full max-w-xl">
+            <ChatComposer
+              value={draft}
+              onChange={setDraft}
+              onSubmit={() => void send(draft)}
+              placeholder="Ask Copilot anything about the book or a thesis"
+              hint="Use the Copilot agent to answer."
+              busy={busy}
+            />
           </div>
-        ))}
-        {busy ? <p className="text-xs text-muted">Running the research loop…</p> : null}
-        {error ? <p className="text-sm text-crimson">{error}</p> : null}
-      </div>
-      <form
-        className="border-t border-line p-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send(draft);
-        }}
-      >
-        <textarea
-          className={`h-20 ${textarea}`}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="Screen peers, compare leverage, or ask about the book"
-        />
-        <AgentCallButton
-          type="submit"
-          hint="Use the Copilot agent to answer."
-          className={`mt-2 ${btnPrimary}`}
-          disabled={busy || !draft.trim()}
-        >
-          Send
-        </AgentCallButton>
-      </form>
+          <ChatSuggestions items={starters} disabled={busy} onPick={(chip) => void send(chip)} />
+          {error ? <p className="text-sm text-crimson">{error}</p> : null}
+        </div>
+      ) : (
+        <>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+            {turns.map((turn, index) => (
+              <div key={`${turn.role}-${index}`}>
+                {turn.role === "user" ? (
+                  <ChatUserBubble text={turn.content} />
+                ) : (
+                  <ChatAssistantBlock>
+                    {turn.toolTrace ? <ToolTrace traces={turn.toolTrace} /> : null}
+                    <MarkdownBody text={turn.content} />
+                  </ChatAssistantBlock>
+                )}
+                {turn.proposals && turn.proposals.length > 0 ? (
+                  <div className="mt-2 space-y-2">
+                    {turn.proposals.map((proposal) => (
+                      <div key={proposal.id} className="rounded-xl border border-line bg-surface p-3 text-left">
+                        <p className="text-sm font-medium">{proposal.title}</p>
+                        <p className="mt-1 text-xs text-muted">{proposal.summary}</p>
+                        {applied[proposal.id] ? (
+                          <p className="mt-2 text-xs text-forest">Applied to {applied[proposal.id]}</p>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`mt-2 ${btnPrimary} ${btnSm}`}
+                            disabled={applying === proposal.id}
+                            onClick={() => void apply(proposal)}
+                          >
+                            {applying === proposal.id
+                              ? "Applying…"
+                              : proposal.kind === "create_thesis"
+                                ? "Create Thesis"
+                                : proposal.kind === "update_thesis"
+                                  ? "Update Thesis"
+                                  : "Save note"}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+            {busy ? <p className="text-xs text-muted">Running the research loop…</p> : null}
+            {error ? <p className="text-sm text-crimson">{error}</p> : null}
+            <div ref={bottomRef} />
+          </div>
+          <div className="px-4 pb-4">
+            <ChatComposer
+              value={draft}
+              onChange={setDraft}
+              onSubmit={() => void send(draft)}
+              placeholder="Ask Copilot anything about the book or a thesis"
+              hint="Use the Copilot agent to answer."
+              busy={busy}
+            />
+          </div>
+        </>
+      )}
     </aside>
   );
 }

@@ -3,24 +3,35 @@ import { useId, type ButtonHTMLAttributes, type ReactNode } from "react";
 interface AgentCallButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   hint: string;
   children: ReactNode;
+  compact?: boolean;
 }
 
-export function AgentCallButton({ hint, children, className = "", type = "button", ...props }: AgentCallButtonProps) {
+export function AgentCallButton({
+  hint,
+  children,
+  className = "",
+  type = "button",
+  compact = false,
+  ...props
+}: AgentCallButtonProps) {
   const hintId = useId();
   return (
     <button
       type={type}
       aria-describedby={hintId}
+      title={hint}
       className={`group relative ${className}`}
       {...props}
     >
       <span className="inline-flex items-center gap-2">{children}</span>
-      <span
-        aria-hidden="true"
-        className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-current/40 text-[10px] font-semibold leading-none"
-      >
-        ?
-      </span>
+      {compact ? null : (
+        <span
+          aria-hidden="true"
+          className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-current/40 text-[10px] font-semibold leading-none"
+        >
+          ?
+        </span>
+      )}
       <span id={hintId} className="sr-only">
         {hint}
       </span>

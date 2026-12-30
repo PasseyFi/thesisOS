@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { chatWorkspace, getWorkspace } from "../api";
-import { AgentCallButton } from "../components/AgentCallButton";
+import { ChatAssistantBlock, ChatComposer, ChatEmpty, ChatUserBubble } from "../components/ChatComposer";
 import { requireHostedSignIn } from "../session";
 import type { ChatMessage } from "../types";
-import { btnPrimary, textarea } from "../ui";
 
 interface WorkspaceChatViewProps {
   slug: string;
@@ -64,59 +63,62 @@ export function WorkspaceChatView({ slug }: WorkspaceChatViewProps) {
     }
   }
 
+  const empty = !loading && messages.length === 0;
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="border-b border-line px-6 py-4">
-        <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-        <p className="mt-1 text-sm text-muted">
-          Saved chat thread. This is separate from the copilot agent. Messages stay with this thread.
-        </p>
+      <div className="px-6 py-4">
+        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <p className="mt-1 text-sm text-muted">Saved chat thread. Messages stay with this workspace.</p>
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
-        {loading ? <p className="text-sm text-muted">Loading workspace…</p> : null}
-        {!loading && messages.length === 0 ? (
-          <p className="text-sm text-muted">Ask a question or leave a note in this workspace.</p>
-        ) : null}
-        {messages.map((message, index) => (
-          <div key={`${message.role}-${index}`} className={message.role === "user" ? "text-right" : ""}>
-            <p
-              className={`inline-block max-w-[85%] rounded-xl px-3 py-2 text-sm leading-6 ring-1 ring-ink/10 ${
-                message.role === "user" ? "bg-hover" : "bg-paper"
-              }`}
-            >
-              {message.content}
-            </p>
+      {empty ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-6 pb-10">
+          <ChatEmpty title="How can I help in this thread?" lead="Ask a question or leave a note. This chat stays separate from Copilot." />
+          <div className="w-full max-w-2xl">
+            <ChatComposer
+              value={draft}
+              onChange={setDraft}
+              onSubmit={() => void send()}
+              placeholder="Write a message"
+              hint="Use the Chat thread agent to reply here."
+              disabled={loading}
+              busy={busy}
+            />
           </div>
-        ))}
-        {busy ? <p className="text-xs text-muted">Drafting a reply…</p> : null}
-        {error ? <p className="text-sm text-crimson">{error}</p> : null}
-        <div ref={bottomRef} />
-      </div>
-      <form
-        className="border-t border-line px-6 py-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send();
-        }}
-      >
-        <textarea
-          className={`h-20 ${textarea}`}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="Write a message"
-          disabled={loading}
-        />
-        <div className="mt-2 flex justify-end">
-          <AgentCallButton
-            type="submit"
-            hint="Use the Chat thread agent to reply here."
-            className={btnPrimary}
-            disabled={busy || loading || !draft.trim()}
-          >
-            Send
-          </AgentCallButton>
+          {error ? <p className="text-sm text-crimson">{error}</p> : null}
         </div>
-      </form>
+      ) : (
+        <>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-2">
+            {loading ? <p className="text-sm text-muted">Loading workspace…</p> : null}
+            {messages.map((message, index) =>
+              message.role === "user" ? (
+                <ChatUserBubble key={`${message.role}-${index}`} text={message.content} />
+              ) : (
+                <ChatAssistantBlock key={`${message.role}-${index}`}>
+                  <p className="whitespace-pre-wrap">{message.content}</p>
+                </ChatAssistantBlock>
+              ),
+            )}
+            {busy ? <p className="text-xs text-muted">Drafting a reply…</p> : null}
+            {error ? <p className="text-sm text-crimson">{error}</p> : null}
+            <div ref={bottomRef} />
+          </div>
+          <div className="px-6 pb-5">
+            <div className="mx-auto w-full max-w-3xl">
+              <ChatComposer
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => void send()}
+                placeholder="Write a message"
+                hint="Use the Chat thread agent to reply here."
+                disabled={loading}
+                busy={busy}
+              />
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
