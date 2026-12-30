@@ -112,15 +112,15 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Locally, leave `DOMAINS` and `PB_DOMAIN` unset. The app is at [https://localhost](https://localhost) and PocketBase Admin is at [https://pb.localhost/_/](https://pb.localhost/_/). The checked-in `Caddyfile` serves HTTPS on port 443 with `tls internal`.
+Locally, leave `DOMAIN` and `PB_DOMAIN` unset. The app is at [https://localhost](https://localhost) and PocketBase Admin is at [https://pb.localhost/_/](https://pb.localhost/_/). The checked-in `Caddyfile` serves HTTPS on port 443 with `tls internal`.
 
-For a VPS, set these in `.env`. `DOMAINS` needs a space after each comma:
+For a VPS, set these in `.env`. `DOMAIN` is the single app host:
 
 ```bash
-DOMAINS=yourdomain.com, www.yourdomain.com
+DOMAIN=www.yourdomain.com
 PB_DOMAIN=pb.yourdomain.com
 VITE_PB_URL=https://pb.yourdomain.com
-CORS_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
+CORS_ORIGINS=https://www.yourdomain.com
 HOSTED_MODE=true
 STORAGE_BACKEND=pocketbase
 POCKETBASE_ADMIN_EMAIL=...
@@ -144,7 +144,7 @@ thesisOS/
 ├── pyproject.toml
 ├── .env.example
 ├── docker-compose.yml            # PocketBase + app + Caddy
-├── Caddyfile                     # DOMAINS → app, PB_DOMAIN → PocketBase
+├── Caddyfile                     # DOMAIN → app, PB_DOMAIN → PocketBase
 ├── Dockerfile
 ├── DEPLOY.md
 ├── backend/

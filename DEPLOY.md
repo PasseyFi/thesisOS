@@ -12,7 +12,7 @@ docker compose up --build
 
 Open [https://localhost](https://localhost). Signed-out visitors land on the public Showcase Fund. Create an email/password account from **Sign in** — OAuth keys are optional for this local check.
 
-Compose forces `STORAGE_BACKEND=pocketbase` and `HOSTED_MODE=true` for the `app` service. PocketBase data persists in `./pb_data`. Leave `DOMAINS`, `PB_DOMAIN`, and `VITE_PB_URL` unset for local HTTPS: the app is at [https://localhost](https://localhost) and PocketBase Admin is at [https://pb.localhost/_/](https://pb.localhost/_/). The compiled frontend talks to PocketBase at `https://pb.localhost`.
+Compose forces `STORAGE_BACKEND=pocketbase` and `HOSTED_MODE=true` for the `app` service. PocketBase data persists in `./pb_data`. Leave `DOMAIN`, `PB_DOMAIN`, and `VITE_PB_URL` unset for local HTTPS: the app is at [https://localhost](https://localhost) and PocketBase Admin is at [https://pb.localhost/_/](https://pb.localhost/_/). The compiled frontend talks to PocketBase at `https://pb.localhost`.
 
 Default admin credentials (override in `.env`):
 
@@ -29,16 +29,15 @@ That publishes PocketBase on `127.0.0.1:8090` and stores data in `./pb_data_dev`
 
 ## 2. VPS deploy (Ubuntu / Debian)
 
-Caddy is the public entry point on port 443. FastAPI (`8000`) and PocketBase (`8090`) stay on the internal Docker network. HTTP on port 80 is expected to redirect to 443. Leave `DOMAINS` and `PB_DOMAIN` unset for local HTTPS on `localhost` and `pb.localhost`.
+Caddy is the public entry point on port 443. FastAPI (`8000`) and PocketBase (`8090`) stay on the internal Docker network. HTTP on port 80 is expected to redirect to 443. Leave `DOMAIN` and `PB_DOMAIN` unset for local HTTPS on `localhost` and `pb.localhost`.
 
 ### Point your domain DNS
 
-In your domain registrar (Cloudflare, Namecheap, and others), create two **A** records:
+In your domain registrar (Cloudflare, Namecheap, and others), create **A** records for the single app host and PocketBase:
 
-- `yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
-- `www.yourdomain.com` → `<YOUR_VPS_IP>`
+- `www.yourdomain.com` (or `app.yourdomain.com`) → `<YOUR_VPS_IP>`
 - `pb.yourdomain.com` → `<YOUR_VPS_IP>`
-- If you use Cloudflare, set SSL/TLS to **Full** or **Full (strict)**. Caddy serves `DOMAINS` and `PB_DOMAIN` on port 443 only.
+- If you use Cloudflare, set SSL/TLS to **Full** or **Full (strict)**. Caddy serves `DOMAIN` and `PB_DOMAIN` on port 443 only.
 
 ### Prep the VPS once (SSH in)
 
@@ -63,14 +62,14 @@ nano .env
 
 In `.env`, set:
 
-- `DOMAINS=yourdomain.com,www.yourdomain.com` (ThesisOS site, including www)
+- `DOMAIN=www.yourdomain.com` (the single PasseyFi app host)
 - `PB_DOMAIN=pb.yourdomain.com` (PocketBase admin and auth API)
 - `VITE_PB_URL=https://pb.yourdomain.com` (baked into the frontend at image build time)
 - `HOSTED_MODE=true`
 - `STORAGE_BACKEND=pocketbase`
 - `POCKETBASE_ADMIN_EMAIL=...` and a strong `POCKETBASE_ADMIN_PASSWORD=...`
 - `PLATFORM_OPENROUTER_API_KEY=...` (for free starter runs)
-- `CORS_ORIGINS=https://yourdomain.com,https://www.yourdomain.com`
+- `CORS_ORIGINS=https://www.yourdomain.com`
 
 Compose already forces `STORAGE_BACKEND=pocketbase` and `HOSTED_MODE=true` for the `app` service.
 
@@ -83,12 +82,12 @@ docker compose logs -f caddy app pocketbase
 
 Wait about 15 seconds for Caddy to grab the Let's Encrypt cert on port 443, then open:
 
-- App: `https://yourdomain.com`
+- App: `https://www.yourdomain.com`
 - PocketBase Admin: `https://pb.yourdomain.com/_/`
 
-Caddy maps `DOMAINS` to the ThesisOS app and `PB_DOMAIN` to PocketBase. Recreate Caddy after changing those values: `docker compose up -d caddy`. Rebuild `app` after changing `VITE_PB_URL`.
+Caddy maps `DOMAIN` to the PasseyFi app and `PB_DOMAIN` to PocketBase. Recreate Caddy after changing those values: `docker compose up -d caddy`. Rebuild `app` after changing `VITE_PB_URL`.
 
-`https://pb.yourdomain.com/_/` must open PocketBase Admin. `https://yourdomain.com` must open ThesisOS.
+`https://pb.yourdomain.com/_/` must open PocketBase Admin. `https://www.yourdomain.com` must open PasseyFi.
 
 ### Updating later
 

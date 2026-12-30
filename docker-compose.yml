@@ -52,7 +52,7 @@ services:
       - app
       - pocketbase
     environment:
-      DOMAINS: ${DOMAINS:-localhost}
+      DOMAIN: ${DOMAIN:-localhost}
       PB_DOMAIN: ${PB_DOMAIN:-pb.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

@@ -2,7 +2,7 @@
 	auto_https disable_redirects
 }
 
-{$DOMAINS} {
+{$DOMAIN} {
 	tls internal
 	reverse_proxy app:8000
 }
